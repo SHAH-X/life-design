@@ -9,10 +9,11 @@ import { activityLike, activityWithOtherCredits, TRADING212_EXPECT, TRADING212_I
 // Trading 212's two documents (v0.34.0, owner 2026-11-19: his transfers to it counted as spending): the cash it took in and
 // paid out, as an account of its own. Fictional statements only.
 
+/** The accounts a statement has lines for: an Activity statement also names accounts with none (see "with nothing in them"). */
 function asRead(pieces: readonly TextPiece[]) {
   const read = readStatement(pieces)
   if ('problem' in read) return read
-  return read.accounts.map((a) => ({ account: a.account, from: a.from, to: a.to, lines: a.lines.map((l) => [l.date, l.description, l.amount, l.type, l.balance]) }))
+  return read.accounts.filter((a) => a.lines.length).map((a) => ({ account: a.account, from: a.from, to: a.to, lines: a.lines.map((l) => [l.date, l.description, l.amount, l.type, l.balance]) }))
 }
 
 describe('a Trading 212 Transactions Statement', () => {
@@ -81,6 +82,23 @@ function investingOf(pieces: readonly TextPiece[]) {
     summary: one.summary,
   }
 }
+
+describe('an Activity statement’s accounts with nothing in them (owner, 2026-12-01: a November statement left Invest, Cash ISA and CFD at "Needs statement")', () => {
+  it('counts the days it covers for every account its overview names, one with no lines too', () => {
+    const read = readStatement(piecesOf(activityLike()))
+    if ('problem' in read) throw new Error(read.problem)
+    expect(read.accounts.map((a) => [a.account, a.from, a.to, a.lines.length]).sort()).toEqual([
+      ['Trading 212 ···0001', '2026-09-20', '2026-10-18', 3],
+      ['Trading 212 ···0002', '2026-09-20', '2026-10-18', 0],
+      ['Trading 212 ···0003', '2026-09-20', '2026-10-18', 0],
+      ['Trading 212 ···0004', '2026-09-20', '2026-10-18', 0],
+    ])
+  })
+
+  it('does that only for an Activity statement: a Transactions Statement names no account it has no table for', () => {
+    expect(asRead(piecesOf(TRANSACTIONS_LIKE))).toEqual(TRADING212_EXPECT)
+  })
+})
 
 describe('Trading 212 accounts told apart by their type (v0.44.0, owner 2026-11-20: "name them by type")', () => {
   it('says each account’s type, from its overview’s heading, for all four, those with nothing in them too', () => {

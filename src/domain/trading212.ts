@@ -229,7 +229,10 @@ export function readTrading212(all: readonly TextPiece[]): { accounts: Statement
 
   const accounts: StatementAccount[] = []
   const investing: InvestingRead[] = []
-  for (const id of [...new Set([...rows.map((r) => r.id), ...trades.map((t) => t.id), ...dividends.map((d) => d.id)])]) {
+  // An Activity statement's overview names every account it covers, those with nothing in them too: its days count for each
+  // (owner, 2026-12-01: a November statement left the accounts with no activity at "Needs statement").
+  const overviewIds = [...printed.keys()]
+  for (const id of [...new Set([...rows.map((r) => r.id), ...trades.map((t) => t.id), ...dividends.map((d) => d.id), ...overviewIds])]) {
     // Printed newest first: oldest first, a day's in the order printed.
     const mine = rows.filter((r) => r.id === id)
     const moved = mine.filter((r) => !r.income).reverse()
@@ -245,9 +248,11 @@ export function readTrading212(all: readonly TextPiece[]): { accounts: Statement
       .sort((a, b) => a.date.localeCompare(b.date))
       .map((r) => ({ date: r.date, amount: r.amount, description: r.description, type: '', balance: null, adds: r.amount > 0 ? depositsAddUp : withdrawalsAddUp }))
     const dates = [...mine, ...trades.filter((t) => t.id === id), ...dividends.filter((d) => d.id === id)].map((r) => r.date).sort()
-    const [from, to] = [period?.from ?? dates[0]!, period?.to ?? dates.at(-1)!]
+    const [from, to] = [period?.from ?? dates[0], period?.to ?? dates.at(-1)]
+    // Nothing to say of an account with no days printed and no line to date it by.
+    if (!from || !to) continue
     const name = accountName(id)
-    if (mine.length) accounts.push({ account: name, from, to, lines })
+    if (mine.length || (period && overviewIds.includes(id))) accounts.push({ account: name, from, to, lines })
 
     // Its trades, dividends and interest, oldest first.
     const interest: InvestingLineRead[] = mine

@@ -411,12 +411,16 @@ test('a payment to Trading 212 is paired with its deposit and counts as neither 
   const sheet = page.getByRole('dialog', { name: 'Bring in a statement' })
   const files = [await pdf(testInfo.outputPath('first-direct.pdf'), FIRSTDIRECT_LIKE), await pdf(testInfo.outputPath('trading212-transactions.pdf'), TRANSACTIONS_LIKE), await pdf(testInfo.outputPath('trading212-activity.pdf'), activityLike())]
   await sheet.locator('input[type="file"]').setInputFiles(files)
-  // The two Trading 212 documents cover the same days: the second adds nothing.
+  // The two Trading 212 documents cover the same days: the second adds nothing, and names the accounts with nothing in them too
+  // (owner, 2026-12-01), so those are not asked for a statement.
   await expect(sheet.getByRole('list', { name: 'Brought in' }).getByRole('listitem')).toHaveText([
     /^First Direct: 11 new/,
     /^Trading 212 Stocks ISA: 3 new · 20 Sept? ?– ?18 Oct$/,
     /^Trading 212 Stocks ISA investing: 3 interest lines · 3 new$/,
     /^Trading 212 Stocks ISA: 3 already here · 20 Sept? ?– ?18 Oct$/,
+    /^Trading 212 Invest: 0 new · 20 Sept? ?– ?18 Oct$/,
+    /^Trading 212 Cash ISA: 0 new · 20 Sept? ?– ?18 Oct$/,
+    /^Trading 212 CFD: 0 new · 20 Sept? ?– ?18 Oct$/,
     /^Trading 212 Stocks ISA investing: 6 trades · 2 dividends · 3 interest lines · 8 new · 3 already here$/,
   ])
   await sheet.getByRole('button', { name: 'Done', exact: true }).click()
@@ -444,6 +448,9 @@ test('Money → Investing shows a month’s profit and loss, costs and charges a
   const sheet = await bringIn(page, await pdf(testInfo.outputPath('trading212-activity.pdf'), activityLike()))
   await expect(sheet.getByRole('list', { name: 'Brought in' }).getByRole('listitem')).toHaveText([
     /^Trading 212 Stocks ISA: 3 new · 20 Sept? ?– ?18 Oct$/,
+    /^Trading 212 Invest: 0 new · 20 Sept? ?– ?18 Oct$/,
+    /^Trading 212 Cash ISA: 0 new · 20 Sept? ?– ?18 Oct$/,
+    /^Trading 212 CFD: 0 new · 20 Sept? ?– ?18 Oct$/,
     /^Trading 212 Stocks ISA investing: 6 trades · 2 dividends · 3 interest lines · 11 new$/,
   ])
   await sheet.getByRole('button', { name: 'Done', exact: true }).click()

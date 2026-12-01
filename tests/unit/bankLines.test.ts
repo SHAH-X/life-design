@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { type LifeDesignDB, openDb } from '../../src/db/db'
 import { createBackup } from '../../src/db/backup'
 import { ACCOUNT_NAMES, accountNamesOf, bringInStatement, markClosed, markOwnPayee, nameAccount, namePayment, PAYMENT_NAMES, filePayment, PAYEE_FOR, PAYMENT_FOR, CLOSED_ACCOUNTS, matchReceiptPayment, PAYEE_KINDS, PAYMENT_NOTES, RECEIPT_REVIEWS, receiptReviewState, setPayeeKind, namePayee, removeAccount, OWN_PAYEES, ownPayeesOf, PAYEE_NAMES, unmatchReceiptPayment } from '../../src/db/statements'
+import { needStatement } from '../../src/domain/money'
 import { readStatement, type StatementAccount } from '../../src/domain/statements'
 import { piecesOf } from '../fixtures/pdf'
 import { LLOYDS_LIKE, MONZO_LIKE } from '../fixtures/statements'
@@ -87,12 +88,28 @@ describe('bringInStatement: a statement’s lines kept on the phone, each once',
     ])
   })
 
-  it('keeps Trading 212’s two documents of the same days as one: the second adds nothing and is one record', async () => {
+  it('keeps Trading 212’s two documents of the same days as one: the second adds no line and no second record of the ISA', async () => {
     const first = await bringInStatement(accountsOf(TRANSACTIONS_LIKE), phone, 5)
     expect(first).toEqual([{ account: 'Trading 212 ···0001', from: '2026-09-20', to: '2026-10-18', added: 3, already: 0, notAdding: 0 }])
-    const second = await bringInStatement(accountsOf(activityLike()), phone, 6)
-    expect(second).toEqual([{ account: 'Trading 212 ···0001', from: '2026-09-20', to: '2026-10-18', added: 0, already: 3, notAdding: 0 }])
-    expect(await phone.statements.count()).toBe(1)
+    const [isa] = await bringInStatement(accountsOf(activityLike()), phone, 6)
+    expect(isa).toEqual({ account: 'Trading 212 ···0001', from: '2026-09-20', to: '2026-10-18', added: 0, already: 3, notAdding: 0 })
+    expect(await phone.statements.where('account').equals('Trading 212 ···0001').count()).toBe(1)
+  })
+
+  it('counts an Activity statement’s days for its accounts with nothing in them, so they are not asked for a statement (owner, 2026-12-01)', async () => {
+    const brought = await bringInStatement(accountsOf(activityLike()), phone, 5)
+    expect(brought.map((b) => [b.account, b.added, b.from, b.to])).toEqual([
+      ['Trading 212 ···0001', 3, '2026-09-20', '2026-10-18'],
+      ['Trading 212 ···0002', 0, '2026-09-20', '2026-10-18'],
+      ['Trading 212 ···0003', 0, '2026-09-20', '2026-10-18'],
+      ['Trading 212 ···0004', 0, '2026-09-20', '2026-10-18'],
+    ])
+    expect(await phone.bankLines.count()).toBe(3)
+    for (const account of ['Trading 212 ···0001', 'Trading 212 ···0002', 'Trading 212 ···0003', 'Trading 212 ···0004']) {
+      const statements = await phone.statements.where('account').equals(account).toArray()
+      expect(statements, account).toHaveLength(1)
+      expect(needStatement(statements, '2026-10-18'), account).toEqual([])
+    }
   })
 
   it('brings in nothing twice: the same statement again adds no line and no second record', async () => {
