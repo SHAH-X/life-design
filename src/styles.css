@@ -2916,31 +2916,6 @@ button.line-button {
   color: var(--money-loss);
 }
 
-/* The two figures a month's result comes to, side by side (v0.43.0): before and after charges. */
-.money-screen .acc-pair > ul {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-  padding: 0;
-  list-style: none;
-}
-
-.money-screen .acc-pair > ul > li {
-  border-bottom: 0;
-}
-
-.money-screen .acc-pair .acc-row {
-  display: flex;
-  flex-direction: column-reverse;
-  align-items: flex-start;
-  gap: 2px;
-  padding: 4px 0;
-}
-
-.money-screen .acc-pair .acc-row-value {
-  font-size: var(--fs-xl);
-}
-
 /* What a total is made up of: set in from it, so the rows read as its parts. */
 .money-screen .acc-madeof {
   padding: 0 0 6px;

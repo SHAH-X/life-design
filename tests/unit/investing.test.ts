@@ -44,11 +44,11 @@ describe('investingMonths', () => {
 describe('investingMonth', () => {
   const october = investingMonth(LINES, [summary()], '2026-10')
 
-  it('adds up the month’s costs: FX fees, exchange and government fees, and tax withheld on dividends', () => {
-    expect(october.costs).toMatchObject({ fxFees: 115, fees: 50, tax: 11, total: 176 })
+  it('adds up the month’s costs: FX fees and exchange and government fees, what was paid to trade (the tax on dividends is not one: dividends are printed after it)', () => {
+    expect(october.costs).toMatchObject({ fxFees: 115, fees: 50, total: 165 })
+    expect(october.costs).not.toHaveProperty('tax')
     expect(october.costs.fxLines.map((l) => [l.instrument, l.fxFee])).toEqual([['EXMP', 0], ['EXMQ', 55], ['EXMQ', 30], ['EXMQ', 15], ['EXMR', 15]].filter(([, fee]) => fee !== 0))
     expect(october.costs.feeLines).toHaveLength(1)
-    expect(october.costs.taxLines).toHaveLength(1)
     expect(october.trades).toBe(6)
   })
 
@@ -65,10 +65,21 @@ describe('investingMonth', () => {
     expect(october.result.held).toEqual([])
   })
 
-  it('takes the month’s FX and exchange fees off the closed result, which the statement prints before charges (owner 2026-11-20)', () => {
+  it('makes the month’s net: the closed result, less the FX and exchange fees (the statement prints its result before them), plus the dividends and interest (owner 2026-12-01)', () => {
     // The statement's result is the sale less the purchase with every fee added back (16 of 18 buy-and-sell pairs on a real one);
-    // its own account value takes the fees off separately. Tax on dividends is not here: dividends are already after it.
-    expect(october.result.afterCharges).toBe(october.result.closed - 115 - 50)
+    // its own account value takes the fees off separately. The dividends are printed after their tax, so the tax is not taken off
+    // again: 1394 closed - 115 FX - 50 fees + 392 dividends + 7 interest.
+    expect(october.net).toBe(1394 - 115 - 50 + 392 + 7)
+    expect(october.net).toBe(1628)
+    // Only what is realised: what is still held (its open result) is never added.
+    expect(investingMonth(LINES, [summary({ openResult: 999999, openResultChange: 999999 })], '2026-10').net).toBe(1628)
+  })
+
+  it('keeps the tax withheld on dividends as a note on the income, not a cost (owner 2026-12-01)', () => {
+    expect(october.income.tax).toBe(11)
+    expect(october.income.taxLines.map((l) => l.instrument)).toEqual(['EXMP'])
+    // The 11p is already out of the 392: the net above does not take it off a second time.
+    expect(october.income.dividends).toBe(392)
   })
 
   it('keeps what each account held, not only one of them (audit 2026-11-20: "Held … in all" showed one account\'s value)', () => {

@@ -1,6 +1,8 @@
 // Trading 212's costs and charges, profit and loss, and income (v0.36.0, owner 2026-11-19): a month at a time, from the
 // trades, dividends and interest read from its Activity statement (src/domain/trading212.ts). Plain sums as printed:
 // nothing averaged, rated, compared or called good or bad (DECISIONS, "Never"); groups are ranked only with MIN_COUNT sales.
+// The month's net (v0.59.0, owner 2026-12-01) is the closed result less what was paid to trade, plus the income: the statement
+// prints dividends after their tax, so the tax is a note on the income and never a cost taken off a second time.
 import { MIN_COUNT } from '../analysis/stats'
 import type { InvestLine, InvestSummary } from '../db/types'
 import { dayMonth } from '../lib/dates'
@@ -19,29 +21,30 @@ export interface InvestingMonth {
   month: string
   /** How many trades (buys and sells) there were. */
   trades: number
+  /** What was paid to trade: FX fees and exchange and government fees. Not the tax withheld on dividends (see `income`). */
   costs: {
     fxFees: number
     /** Exchange and government fees (stamp duty and the like), "third-party fees" on the overview. */
     fees: number
-    /** Tax withheld from dividends, worked out in pounds from the printed rate. */
-    tax: number
     total: number
     fxLines: InvestLine[]
     feeLines: InvestLine[]
-    taxLines: InvestLine[]
   }
+  /** What the month made once what was paid to trade is off and the income is on: the closed result - FX fees - exchange and
+   *  government fees + dividends (after tax) + interest. Only what is realised: what is still held is never in it. */
+  net: number
   result: {
-    /** What the month's sales made (negative: lost), as the statement prints it. */
+    /** What the month's sales made (negative: lost), as the statement prints it, before the month's fees. */
     closed: number
-    /** The closed result less the month's FX and exchange fees: the statement prints its result before them. */
-    afterCharges: number
     sells: number
     byInstrument: Ranked<InvestGroup>
     /** What each account held at the end of the statement that ends in this month (the latest one for an account): its
      *  value and what it still held's result, as printed. */
     held: InvestSummary[]
   }
-  income: { dividends: number; dividendLines: InvestLine[]; interest: number; interestLines: InvestLine[] }
+  /** Dividends as printed, after the tax withheld on them; `tax` and `taxLines` say what was withheld (worked out in pounds from the
+   *  printed rate), a note on the dividends and not a cost. */
+  income: { dividends: number; dividendLines: InvestLine[]; interest: number; interestLines: InvestLine[]; tax: number; taxLines: InvestLine[] }
   /** Whether a statement with its own totals covers the month, and what its lines didn't add up to. */
   checked: boolean
   mismatches: string[]
@@ -76,14 +79,17 @@ export function investingMonth(all: readonly InvestLine[], summaries: readonly I
   const fx = total(trades, (l) => l.fxFee)
   const fees = total(trades, (l) => l.fees)
   const tax = total(dividends, (l) => l.tax)
+  const closed = total(sells, (l) => l.result ?? 0)
+  const paid = total(dividends, (l) => l.value)
+  const earned = total(interest, (l) => l.value)
   return {
     month,
     trades: trades.length,
-    costs: { fxFees: fx, fees, tax, total: fx + fees + tax, fxLines, feeLines, taxLines },
+    costs: { fxFees: fx, fees, total: fx + fees, fxLines, feeLines },
+    // The statement prints its closed result before the fees (its own account value takes them off apart), and its dividends after tax.
+    net: closed - fx - fees + paid + earned,
     result: {
-      closed: total(sells, (l) => l.result ?? 0),
-      /** The closed result less the month's FX and exchange fees: the statement prints its result before them. */
-      afterCharges: total(sells, (l) => l.result ?? 0) - fx - fees,
+      closed,
       sells: sells.length,
       byInstrument: {
         ranked: groups.filter((g) => g.lines.length >= MIN_COUNT).sort((a, b) => b.result - a.result),
@@ -91,7 +97,7 @@ export function investingMonth(all: readonly InvestLine[], summaries: readonly I
       },
       held: heldIn(summaries, month),
     },
-    income: { dividends: total(dividends, (l) => l.value), dividendLines: dividends, interest: total(interest, (l) => l.value), interestLines: interest },
+    income: { dividends: paid, dividendLines: dividends, interest: earned, interestLines: interest, tax, taxLines },
     checked: covering.length > 0,
     mismatches: [...new Set(covering.flatMap((s) => s.mismatches.map((m) => `${dayMonth(s.from)} – ${dayMonth(s.to)}: ${m}`)))],
   }

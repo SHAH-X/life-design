@@ -398,7 +398,7 @@ for (const scheme of ['light'] as const) {
       await look(page, `${scheme}-money-duplicate`)
     })
 
-    // v0.36.0: Money → Investing, from a Trading 212 Activity statement (fictional): profit and loss, costs and charges, income.
+    // v0.36.0: Money → Investing, from a Trading 212 Activity statement (fictional): profit and loss as one build-up (v0.59.0): closed result, costs, dividends and interest, net.
     test(`Money investing, ${scheme}`, async ({ page }, testInfo) => {
       await page.clock.setFixedTime(new Date(2026, 9, 18, 12, 0))
       await page.goto('./#/money')
@@ -412,9 +412,11 @@ for (const scheme of ['light'] as const) {
       await page.getByRole('group', { name: 'Money sections' }).getByRole('button', { name: 'Investing' }).click()
       await expect(page.getByRole('region', { name: 'Profit and loss' })).toBeVisible()
       await look(page, `${scheme}-money-investing`)
-      await page.getByRole('group', { name: 'More about this month' }).getByRole('button', { name: /^Costs and charges/ }).click()
-      for (const summary of await page.getByRole('region', { name: 'Costs and charges' }).locator('summary').all()) await summary.click()
-      await page.getByRole('region', { name: 'Profit and loss' }).locator('summary', { hasText: 'Other instruments' }).click()
+      // The build-up's rows open (v0.59.0): costs, then dividends and interest, each with the lines under it.
+      const profit = page.getByRole('region', { name: 'Profit and loss' })
+      for (const name of ['Costs and charges', 'Dividends and interest']) await profit.locator('summary', { hasText: name }).click()
+      for (const summary of await profit.locator('summary', { hasText: /^(FX fees|Exchange and government fees|Dividends\s+\d)/ }).all()) await summary.click()
+      await profit.locator('summary', { hasText: 'Other instruments' }).click()
       await look(page, `${scheme}-money-investing-open`)
     })
 

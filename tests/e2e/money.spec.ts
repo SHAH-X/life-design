@@ -440,7 +440,7 @@ test('a payment to Trading 212 is paired with its deposit and counts as neither 
 
 // Trading 212's Investing view (v0.36.0, owner 2026-11-19: "profit made, cost and charges, etc"): what its Activity statement
 // prints of trades, dividends and interest, a month at a time as plain sums.
-test('Money → Investing shows a month’s profit and loss, costs and charges and income from the Trading 212 statement, each opening to its lines', async ({ page }, testInfo) => {
+test('Money → Investing shows a month’s profit and loss from the Trading 212 statement as one build-up: the closed result, costs, dividends and interest and the net, each opening to its lines', async ({ page }, testInfo) => {
   await page.clock.setFixedTime(new Date(2026, 9, 18, 12, 0))
   await page.goto('./#/money')
   // With nothing from Trading 212 brought in, there is no Investing part.
@@ -473,13 +473,19 @@ test('Money → Investing shows a month’s profit and loss, costs and charges a
   await expect(profit.locator('.acc-madeof summary', { hasText: 'Other instruments' }).locator('.acc-row-value')).toHaveCount(0)
   await expect(profit).not.toContainText(/\bmade\b(?! up)/)
   await expect(profit).not.toContainText(/\blost\b/)
-  // The statement's result is before charges (its fees are printed apart); the card says so and takes them off in one row.
-  await expect(profit).toContainText('Before charges')
-  await expect(profit.locator('.acc-pair li', { hasText: 'After charges' })).toContainText('+£11.09')
+  // The statement's result is before charges (its fees are printed apart): the card says so, takes them off in a row of their own,
+  // puts the dividends and interest on and adds the month up (owner 2026-12-01). From the fixture: 12.74 closed - 1.65 (1.15 FX +
+  // 0.50 exchange) + 3.92 dividends + 0.06 interest = 15.07. The 11p of tax withheld is already out of the dividends: not taken off again.
+  await expect(profit.locator('li.acc-li', { hasText: 'Closed result' }).first()).toContainText('before charges')
+  const net = profit.locator('li.acc-li', { hasText: 'Net for the month' })
+  await expect(net).toContainText('+£15.07')
+  await expect(net.locator('.acc-row-value')).toHaveAttribute('data-in', 'true')
+  await expect(profit.locator('summary', { hasText: 'Costs and charges' })).toContainText('−£1.65')
+  await expect(profit.locator('summary', { hasText: 'Dividends and interest' })).toContainText('+£3.98')
   // Fewer than 3 sales of an instrument: all in one line that opens, by name.
   await profit.locator('summary', { hasText: 'Other instruments' }).click()
   await expect(profit.getByText('3 instruments, fewer than 3 sales each')).toBeVisible()
-  await expect(profit.getByText('EXMQ').first()).toBeVisible()
+  await expect(profit.locator('.acc-madeof').getByText('EXMQ').first()).toBeVisible()
   await expect(profit).toContainText('+£5.23')
   // A sale that lost: its minus and its red, a gain's green, and plain ink for the rest.
   await profit.locator('summary', { hasText: 'EXMQ' }).click()
@@ -487,35 +493,45 @@ test('Money → Investing shows a month’s profit and loss, costs and charges a
   await expect(lost).toHaveText('−£3.33')
   await expect(lost).toHaveCSS('color', 'rgb(162, 40, 31)')
   await expect(profit.locator('.acc-row-value[data-in]').first()).toHaveCSS('color', 'rgb(31, 122, 77)')
-  // What is held is a tile of its own (v0.43.0), beside Costs and charges and Income, which open under the tiles.
+  // What is held is a tile of its own (v0.43.0); costs and income are rows of the card above, not tiles (owner 2026-12-01).
   const tiles = page.getByRole('group', { name: 'More about this month' })
   await expect(tiles).toContainText('Held at')
   await expect(tiles).toContainText('open result −£412.50')
   await expect(tiles).toContainText('£5,000.00 in all')
+  await expect(tiles.getByRole('button')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /^Costs and charges/ })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /^Income/ })).toHaveCount(0)
 
-  // Costs and charges: FX fees, exchange and government fees, and tax withheld, with the trades they came on.
-  await expect(page.getByRole('region', { name: 'Costs and charges' })).toHaveCount(0)
-  // The tile says its two parts, so it does not read as a different figure from "After charges" (audit 2026-11-20).
-  await expect(tiles.getByRole('button', { name: /^Costs and charges/ })).toContainText('£1.65 fees + £0.11 tax')
-  await tiles.getByRole('button', { name: /^Costs and charges/ }).click()
-  const costs = page.getByRole('region', { name: 'Costs and charges' })
-  await expect(costs).toContainText('£1.76 in all, on 6 trades')
-  await expect(costs.locator('summary', { hasText: 'FX fees' })).toContainText('£1.15')
-  await expect(costs.locator('summary', { hasText: 'Exchange and government fees' })).toContainText('£0.50')
-  await expect(costs.locator('summary', { hasText: 'Tax withheld on dividends' })).toContainText('£0.11')
+  // Costs and charges: FX fees and exchange and government fees, with the trades they came on. The tax on dividends is not one.
+  await expect(profit.locator('summary', { hasText: 'Costs and charges' })).toContainText('FX and exchange fees')
+  await expect(profit.locator('summary', { hasText: 'FX fees' })).toBeHidden()
+  await profit.locator('summary', { hasText: 'Costs and charges' }).click()
+  await expect(profit.locator('summary', { hasText: 'FX fees' })).toContainText('£1.15')
+  await expect(profit.locator('summary', { hasText: 'Exchange and government fees' })).toContainText('£0.50')
+  await expect(profit).not.toContainText('Tax withheld')
 
   // A month with only interest has no Profit and loss: no card of zeros (audit 2026-11-20).
   await page.getByRole('navigation', { name: 'Months' }).getByRole('link', { name: 'Earlier: September 2026' }).click()
   await expect(page.getByRole('region', { name: 'Profit and loss' })).toHaveCount(0)
   await expect(page.getByText('0 sales')).toHaveCount(0)
+  // It has its one row of income, with no net under it to say the same figure twice.
+  const septemberIncome = page.getByRole('region', { name: 'Income and costs' })
+  await expect(septemberIncome).toContainText('Dividends and interest')
+  await expect(septemberIncome).toContainText('+£0.03')
+  await expect(septemberIncome).not.toContainText('Net for the month')
+  await expect(septemberIncome).not.toContainText('Closed result')
   await page.getByRole('link', { name: 'Latest' }).or(page.getByRole('link', { name: 'This month' })).click()
   await expect(page.getByRole('region', { name: 'Profit and loss' })).toBeVisible()
 
-  // Income: dividends after tax, and interest on cash.
-  await tiles.getByRole('button', { name: /^Income/ }).click()
-  const income = page.getByRole('region', { name: 'Income' })
-  await expect(income.locator('summary', { hasText: 'Dividends' })).toContainText('£3.92')
+  // Dividends and interest: the dividends as printed, after tax, with the tax withheld noted on the payment; interest on cash.
+  const income = page.getByRole('region', { name: 'Profit and loss' })
+  await expect(income.locator('summary', { hasText: 'Dividends and interest' })).toContainText('after tax already withheld')
+  await income.locator('summary', { hasText: 'Dividends and interest' }).click()
+  const dividends = income.locator('summary', { hasText: /^Dividends\s+2 payments/ })
+  await expect(dividends).toContainText('£3.92')
   await expect(income.getByText('Interest on cash')).toBeVisible()
+  await dividends.click()
+  await expect(income.getByText('after £0.11 tax withheld')).toBeVisible()
   // Nothing in it reads as a rating or a percentage.
   await expect(page.locator('.money-screen')).not.toContainText('%')
 })
