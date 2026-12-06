@@ -1,10 +1,10 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { type ReactNode, useId, useState } from 'react'
 import { db } from '../../db/db'
-import { changeItem, fileItem, ITEM_KINDS_SETTING, nameItem, nameOnReceipt, rememberItemKind } from '../../db/receiptItems'
+import { changeItem, fileItem, ITEM_KINDS_SETTING, nameAlike, nameItem, nameOnReceipt, rememberItemKind } from '../../db/receiptItems'
 import { nameCard } from '../../db/statements'
 import { type CardPaid, ITEM_KINDS, itemShown, paidFor, type ReceiptItem } from '../../domain/receipts'
-import { givenBack, isAddedKey, itemKeys, type KnownReceipt, money, namesOf, offerWords, paid, printedAlike, rememberedKey, rememberedKindsOf, returnedOn, spentOn } from '../../domain/shopping'
+import { givenBack, isAddedKey, itemKeys, type KnownReceipt, money, namesOf, offerWords, paid, type AlikeItem, printedAlike, productKey, rememberedKey, rememberedKindsOf, returnedOn, spentOn } from '../../domain/shopping'
 import type { ItemMarks } from '../../domain/worthBuying'
 import { dayMonth, dayMonthLong } from '../../lib/dates'
 import { Dialog } from '../../ui/Dialog'
@@ -287,7 +287,7 @@ function ItemSheet(props: { receipt: KnownReceipt; all: readonly KnownReceipt[];
   const [marking, setMarking] = useState(false)
   const shop = receipt.shop.trim()
   const [naming, setNaming] = useState(false)
-  const markKey = rememberedKey(shop, item.name)
+  const markKey = productKey(shop, item)
   const kept = useLiveQuery(async () => rememberedKindsOf((await db.settings.get(ITEM_KINDS_SETTING))?.value), [])
   const mine = namesOf(item).some((n) => kept?.[rememberedKey(shop, n)])
   const save = async (change: Parameters<typeof changeItem>[3]) => {
@@ -381,14 +381,20 @@ function NameSheet({ receipt, all, item, itemKey, onClose }: { receipt: KnownRec
   const was = itemShown(item)
   const [name, setName] = useState(was)
   const [every, setEvery] = useState(everywhere && !item.readAs)
+  // The ones unticked in the warning's list (v0.63.0), and whether later receipts take the name.
+  const [off, setOff] = useState<ReadonlySet<string>>(new Set())
+  const [later, setLater] = useState(true)
+  const idOf = (a: AlikeItem) => `${a.receiptId}|${a.key}`
+  const mine = `${receipt.id}|${itemKey}`
+  const list = alike?.list ?? []
+  const toggle = (one: string) => setOff((now) => new Set(now.has(one) ? [...now].filter((x) => x !== one) : [...now, one]))
   const id = useId()
   const here = (next: string | null) => nameOnReceipt(receipt.entryId, receipt.id, itemKey, next, `${was} is now ${next ?? 'named as read'}`)
   const save = async () => {
     const next = name.trim()
     if (!next) return
-    if (every && (next !== was || item.readAs)) {
-      await nameItem(shop, printed, next)
-      if (item.readAs) await here(null)
+    if (every && (next !== was || item.readAs || off.size || !later)) {
+      await nameAlike(shop, printed, next, { chosen: list.filter((a) => !off.has(idOf(a))), left: list.filter((a) => off.has(idOf(a))), later })
     } else if (!every && (next !== was || item.yours)) await here(next)
     onClose()
   }
@@ -406,7 +412,7 @@ function NameSheet({ receipt, all, item, itemKey, onClose }: { receipt: KnownRec
     item.yours || item.readAs ? (
       <div className="footer-row">
         <button type="button" className="link" onClick={() => void back()}>
-          Back to the name read
+          {item.readAs ? 'Undo for this receipt' : 'Back to the name read'}
         </button>
         {saveButton(false)}
       </div>
@@ -426,7 +432,7 @@ function NameSheet({ receipt, all, item, itemKey, onClose }: { receipt: KnownRec
             <input type="radio" name={`${id}-scope`} value="every" checked={every} onChange={() => setEvery(true)} />
             <span className="purpose-text">
               <span className="purpose-label">Every time {shop} prints this</span>
-              <span className="muted small">{alike && alike.items > 1 ? `${alike.items} items on ${alike.receipts} ${alike.receipts === 1 ? 'receipt' : 'receipts'}, ${alike.low.each === alike.high.each ? price(alike.low.each) : `${price(alike.low.each)} to ${price(alike.high.each)}`} each, and later ones` : 'Only this one so far, and later ones'}</span>
+              <span className="muted small">{off.size || !later ? `${list.length - off.size} of ${list.length} items${later ? ', and later ones' : ''}` : alike && alike.items > 1 ? `${alike.items} items on ${alike.receipts} ${alike.receipts === 1 ? 'receipt' : 'receipts'}, ${alike.low.each === alike.high.each ? price(alike.low.each) : `${price(alike.low.each)} to ${price(alike.high.each)}`} each, and later ones` : 'Only this one so far, and later ones'}</span>
             </span>
           </label>
           <label className="purpose-option">
@@ -439,10 +445,32 @@ function NameSheet({ receipt, all, item, itemKey, onClose }: { receipt: KnownRec
         </div>
       ) : null}
       {/* A name is matched, never a price (v0.62.0): said before it's saved when the prices look like two products. */}
-      {alike?.apart ? (
-        <p>
-          {price(alike.low.each)} on {dayMonth(alike.low.date)} and {price(alike.high.each)} on {dayMonth(alike.high.date)}: these may be two products. If so, choose “Only this receipt”.
-        </p>
+      {alike?.apart && every ? (
+        <>
+          <p id={`${id}-alike`}>
+            {price(alike.low.each)} on {dayMonth(alike.low.date)} and {price(alike.high.each)} on {dayMonth(alike.high.date)}: these may be two products. Untick any that are something else.
+          </p>
+          <div role="group" aria-labelledby={`${id}-alike`} className="purpose-list">
+            {list.map((a) => (
+              <label key={idOf(a)} className="purpose-option">
+                <input type="checkbox" checked={!off.has(idOf(a))} disabled={idOf(a) === mine} onChange={() => toggle(idOf(a))} />
+                <span className="purpose-text">
+                  <span className="purpose-label">
+                    {price(a.each)} · {dayMonth(a.date)}
+                  </span>
+                  <span className="muted small">{idOf(a) === mine ? 'The one you’re naming' : a.shown}</span>
+                </span>
+              </label>
+            ))}
+            <label className="purpose-option">
+              <input type="checkbox" checked={later} onChange={(e) => setLater(e.target.checked)} />
+              <span className="purpose-text">
+                <span className="purpose-label">Later receipts</span>
+                <span className="muted small">Any {shop} prints this way from now on</span>
+              </span>
+            </label>
+          </div>
+        </>
       ) : null}
     </Dialog>
   )

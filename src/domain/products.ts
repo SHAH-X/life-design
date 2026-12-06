@@ -6,7 +6,7 @@
 
 import type { Product } from '../db/types'
 import { itemShown, type ReceiptItem } from './receipts'
-import { type KnownReceipt, rememberedKey, shopKey, shopSpend } from './shopping'
+import { type KnownReceipt, productKey, shopKey, shopSpend } from './shopping'
 
 export type UnitKind = 'kg' | 'litre' | 'each'
 
@@ -164,7 +164,7 @@ function sightingsByKey(receipts: readonly KnownReceipt[]): Map<string, { shop: 
     if (!shopKey(receipt.shop)) continue
     for (const item of receipt.items) {
       if (item.price <= 0 || item.returned) continue
-      const key = rememberedKey(receipt.shop, item.name)
+      const key = productKey(receipt.shop, item)
       const line = found.get(key) ?? { shop: '', sightings: [], receipts: [], title: '' }
       const quantity = Math.max(1, item.quantity)
       line.sightings.push({

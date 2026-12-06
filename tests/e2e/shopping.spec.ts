@@ -361,7 +361,7 @@ test('an item is renamed for every receipt at its shop, or on one receipt alone,
   await expect(other).toBeVisible()
   await expect(page.getByRole('strong').filter({ hasText: 'spent' })).toHaveText('£59.39 spent')
   await other.getByRole('button', { name: 'Rename', exact: true }).click()
-  await sheet.getByRole('button', { name: 'Back to the name read' }).click()
+  await sheet.getByRole('button', { name: 'Undo for this receipt' }).click()
   await expect(page.getByRole('dialog', { name: 'Wholewheat penne, 500g' })).toBeVisible()
 })
 
@@ -410,7 +410,7 @@ test('Rename warns when a name would take in two products, and Correct this rece
   await page.getByRole('button', { name: 'Rename', exact: true }).click()
   const sheet = page.getByRole('dialog', { name: 'Rename item' })
   await expect(sheet).toContainText('2 items on 2 receipts, £1.20 to £4.50 each, and later ones')
-  await expect(sheet).toContainText('these may be two products. If so, choose “Only this receipt”.')
+  await expect(sheet).toContainText('these may be two products. Untick any that are something else.')
   await sheet.getByRole('button', { name: 'Close', exact: true }).click()
   await page.getByRole('dialog', { name: 'Crackers' }).getByRole('button', { name: 'Close', exact: true }).click()
 
@@ -421,6 +421,34 @@ test('Rename warns when a name would take in two products, and Correct this rece
   await receipt.getByRole('button', { name: 'Close', exact: true }).click()
   await shop.getByRole('button', { name: /6 Oct/ }).last().click()
   await expect(receipt.getByRole('button', { name: /^Crackers/ })).toBeVisible()
+})
+
+// Owner, 2026-12-06: "I should be able to de-select the ones which I do not want from the list".
+test('Rename: one unticked in the warning’s list keeps its name', async ({ page }, testInfo) => {
+  const asda = ([['as1', '05', 120], ['as2', '06', 450], ['as3', '07', 130]] as const).map(([id, day, pence]) => receiptEntry(id, `2026-10-${day}`, reading('Asda', `2026-10-${day}`, [['Crackers', pence]])))
+  await restoreBackup(page, testInfo.outputPath('receipts.json'), backupWith({ entries: [...ENTRIES, ...asda] }, SATURDAY))
+  await page.goto('./#/money')
+  await page.getByRole('button', { name: 'Receipts', exact: true }).click()
+  await line(page, /^Asda/).click()
+  const receipt = page.getByRole('dialog', { name: 'Asda' })
+  const open = (day: RegExp) => page.getByRole('region', { name: 'Shops' }).getByRole('button', { name: day }).last().click()
+  await open(/5 Oct/)
+  await receipt.getByRole('button', { name: /Crackers/ }).click()
+  await page.getByRole('button', { name: 'Rename', exact: true }).click()
+  const sheet = page.getByRole('dialog', { name: 'Rename item' })
+  await sheet.getByRole('textbox').fill('Rye crackers')
+  await expect(sheet.getByRole('checkbox', { name: /^£1\.20/ })).toBeDisabled()
+  await expect(sheet.getByRole('checkbox', { name: 'Later receipts' })).toBeChecked()
+  await sheet.getByRole('checkbox', { name: /^£4\.50/ }).uncheck()
+  await expect(sheet).toContainText('2 of 3 items, and later ones')
+  await sheet.getByRole('button', { name: 'Save' }).click()
+  await page.getByRole('dialog', { name: 'Rye crackers' }).getByRole('button', { name: 'Close', exact: true }).click()
+  await receipt.getByRole('button', { name: 'Close', exact: true }).click()
+  for (const [day, name] of [[/6 Oct/, /^Crackers/], [/7 Oct/, /^Rye crackers/]] as const) {
+    await open(day)
+    await expect(receipt.getByRole('button', { name })).toBeVisible()
+    await receipt.getByRole('button', { name: 'Close', exact: true }).click()
+  }
 })
 
 // Audit 2026-11-23 (high): the form's running line added shelf prices and ignored an offer, so a receipt that added up said "over", and a correction

@@ -179,6 +179,12 @@ export type Remembered = Readonly<Record<string, ItemKind>>
  *  spaces ("Tesco Express" and "TESCO" are one shop; a shop prints an item the same way each time). */
 export const rememberedKey = (shop: string, name: string): string => `${shopKey(shop)}|${itemKey(name)}`
 
+/** What an item is told apart by: its name, and whether you kept it out of the name others printed alike have (v0.63.0). */
+const itemId = (item: Pick<ReceiptItem, 'name' | 'apart'>) => `${itemKey(item.name)}${item.apart ? '|apart' : ''}`
+
+/** A product at a shop, for its prices and your mark: `rememberedKey`, unless the item is kept apart. */
+export const productKey = (shop: string, item: Pick<ReceiptItem, 'name' | 'apart'>): string => `${shopKey(shop)}|${itemId(item)}`
+
 /** What a stored setting says is remembered: only kinds from the list. */
 export function rememberedKindsOf(value: unknown): Remembered {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return {}
@@ -216,8 +222,10 @@ function withRemembered(items: readonly ReceiptItem[], changes: readonly ItemCha
     const keptAs = namesOf(yours ? { name: yours, readAs: item.name } : item).map((name) => rememberedKey(shop, name))
     const kind = keptAs.map((key) => remembered[key]).find(Boolean)
     const who = keptAs.map((key) => itemFor[key]).find(Boolean)
-    const name = yours ? undefined : called[rememberedKey(shop, item.name)]
-    return kind || who || name ? { ...item, ...(kind ? { kind } : {}), ...(who ? { forWho: who } : {}), ...(name ? { yours: name } : {}) } : item
+    const others = called[rememberedKey(shop, item.name)]
+    const name = yours ? undefined : others
+    const apart = Boolean(yours && others && itemKey(yours) === itemKey(item.name))
+    return kind || who || name || apart ? { ...item, ...(apart ? { apart: true as const } : {}), ...(kind ? { kind } : {}), ...(who ? { forWho: who } : {}), ...(name ? { yours: name } : {}) } : item
   })
 }
 
@@ -240,9 +248,26 @@ function withChanges(items: readonly ReceiptItem[], changes: readonly ItemChange
   })
 }
 
+/** One item a name for every time would rename. */
+export interface AlikeItem {
+  entryId: string
+  receiptId: string
+  key: string
+  date: string
+  each: number
+  /** As it's shown now, and as it was read. */
+  shown: string
+  read: string
+  /** It has the name you gave every one printed alike; or a name on its own receipt. */
+  yours: boolean
+  own: boolean
+}
+
 /** What naming an item for every time a shop prints it would rename (v0.62.0, owner 2026-12-06: a name alone is matched, never a
  *  price, so it says what it takes in first). */
 export interface PrintedAlike {
+  /** Each of them, cheapest first. */
+  list: AlikeItem[]
   items: number
   receipts: number
   /** The least and the most one cost, in minor units, with the day. */
@@ -262,13 +287,13 @@ export function printedAlike(receipts: readonly KnownReceipt[], shop: string, pr
     r.items
       .filter((item) => item.price > 0 && !isAddedKey(item.key ?? '') && rememberedKey(r.shop, item.readAs ?? item.name) === key)
       .filter((item) => !item.readAs || (mine?.receiptId === r.id && mine.key === item.key))
-      .map((item) => ({ id: r.id, date: r.date, each: Math.round(item.price / Math.max(1, item.quantity)) })),
+      .map((item): AlikeItem => ({ entryId: r.entryId, receiptId: r.id, key: item.key ?? '', date: r.date, each: Math.round(item.price / Math.max(1, item.quantity)), shown: itemShown(item), read: item.plain || item.name, yours: Boolean(item.yours), own: Boolean(item.readAs) })),
   )
   if (!found.length) return null
   const byPrice = [...found].sort((a, b) => a.each - b.each || a.date.localeCompare(b.date))
   const [low, high] = [byPrice[0]!, byPrice.at(-1)!]
-  const twoOnOne = found.some((a) => found.some((b) => a.id === b.id && a.each !== b.each))
-  return { items: found.length, receipts: new Set(found.map((f) => f.id)).size, low: { each: low.each, date: low.date }, high: { each: high.each, date: high.date }, apart: twoOnOne || high.each >= low.each * APART }
+  const twoOnOne = found.some((a) => found.some((b) => a.receiptId === b.receiptId && a.each !== b.each))
+  return { list: byPrice, items: found.length, receipts: new Set(found.map((f) => f.receiptId)).size, low: { each: low.each, date: low.date }, high: { each: high.each, date: high.date }, apart: twoOnOne || high.each >= low.each * APART }
 }
 
 /** The new names, of those typed in "Correct this receipt", that are for every time the shop prints the item (v0.61.0, owner
@@ -623,7 +648,7 @@ function priceChanges(receipts: readonly KnownReceipt[], month: string): PriceCh
     if (!shop) continue
     for (const item of receipt.items) {
       if (item.price <= 0 || WEIGHED.test(item.name)) continue
-      const key = [shop, itemKey(item.name), item.quantity, receipt.currency].join('|')
+      const key = [shop, itemId(item), item.quantity, receipt.currency].join('|')
       bought.set(key, [...(bought.get(key) ?? []), { name: itemShown(item), price: item.price, receipt }])
     }
   }
@@ -648,7 +673,7 @@ function repeats(receipts: readonly KnownReceipt[], currency: string): Repeat[] 
   for (const receipt of receipts) {
     for (const item of receipt.items) {
       if (item.price <= 0) continue
-      const key = itemKey(item.name)
+      const key = itemId(item)
       const found = on.get(key) ?? { name: itemShown(item), receipts: [], spent: [] }
       if (!found.receipts.includes(receipt)) found.receipts.push(receipt)
       found.name = itemShown(item)

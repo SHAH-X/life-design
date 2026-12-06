@@ -1,5 +1,5 @@
 import type { ItemKind } from '../domain/receipts'
-import { addedKey, isAddedKey, ITEM_NAMES_SETTING, rememberedKey, rememberedKindsOf, rememberedNamesOf } from '../domain/shopping'
+import { addedKey, type AlikeItem, isAddedKey, ITEM_NAMES_SETTING, rememberedKey, rememberedKindsOf, rememberedNamesOf } from '../domain/shopping'
 import { ITEM_MARKS_SETTING, type ItemMark, marksOf, type MarkTarget } from '../domain/worthBuying'
 import { db as defaultDb, type LifeDesignDB } from './db'
 import { changeSetting } from './repo'
@@ -219,6 +219,27 @@ export async function nameOnReceipt(entryId: string, photoId: string, key: strin
       })
       await database.entries.update(entryId, { photos, updatedAt: Date.now() })
       await note(database, 'receipt-corrected', entryId, photoId, [change])
+    }),
+  )
+}
+
+/** Names the items you ticked of those a shop prints alike (v0.63.0, owner 2026-12-06), all in one write. With `later`, the name is for
+ *  every time, and each one left out is named on its own receipt as it is now, so it stays as it was. Without, the ticked ones are
+ *  named on their own receipts, and no name is kept for later ones. One left out that has the very name being given (you named them
+ *  all, then came back) goes to the name read. */
+export async function nameAlike(shop: string, printed: string, name: string, given: { chosen: readonly AlikeItem[]; left: readonly AlikeItem[]; later: boolean }, database: LifeDesignDB = defaultDb): Promise<void> {
+  const own = (item: AlikeItem, to: string | null) => nameOnReceipt(item.entryId, item.receiptId, item.key, to, `${item.shown} is now ${to ?? name}`, database)
+  await guardWrite(() =>
+    database.transaction('rw', database.entries, database.auditLog, database.settings, async () => {
+      await nameItem(shop, printed, given.later ? name : '', database)
+      for (const item of given.chosen) {
+        if (!given.later) await own(item, name)
+        else if (item.own) await own(item, null)
+      }
+      for (const item of given.left) {
+        const stays = item.shown === name ? item.read : item.shown
+        if (given.later || (item.yours && stays === item.shown)) await own(item, stays)
+      }
     }),
   )
 }

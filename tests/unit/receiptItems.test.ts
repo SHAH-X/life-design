@@ -6,7 +6,7 @@ import { approveReceipt, changeItem, correctReceipt, fileItem, ITEM_FOR_SETTING,
 import { productViews } from '../../src/domain/products'
 import { type KnownReceipt, ITEM_NAMES_SETTING, namesForEvery, printedAlike, receiptChanges, receiptsAndCopies, rememberedKey, rememberedKindsOf, rememberedNamesOf, spentOn } from '../../src/domain/shopping'
 import type { Entry } from '../../src/db/types'
-import { nameItem, nameOnReceipt, resetCorrection } from '../../src/db/receiptItems'
+import { nameAlike, nameItem, nameOnReceipt, resetCorrection } from '../../src/db/receiptItems'
 import { itemShown } from '../../src/domain/receipts'
 import { areaEntry } from '../fixtures/areas'
 
@@ -379,7 +379,7 @@ describe('printedAlike: what a name for every time would rename', () => {
 
   it('counts the shop’s items of that name at one’s price, other shops left out, and a small rise is one product', () => {
     const all = [receipt('1', 'Asda', '2026-10-01', [['Lemonade', 300], ['Lemonade', 600, { quantity: 2 }]]), receipt('2', 'ASDA', '2026-10-09', [['LEMONADE', 330]]), receipt('3', 'Aldi', '2026-10-10', [['Lemonade', 900]])]
-    expect(printedAlike(all, 'Asda', 'Lemonade')).toEqual({ items: 3, receipts: 2, low: { each: 300, date: '2026-10-01' }, high: { each: 330, date: '2026-10-09' }, apart: false })
+    expect(printedAlike(all, 'Asda', 'Lemonade')).toMatchObject({ items: 3, receipts: 2, low: { each: 300, date: '2026-10-01' }, high: { each: 330, date: '2026-10-09' }, apart: false })
     expect(printedAlike(all, 'Asda', 'Cola')).toBeNull()
   })
 
@@ -393,5 +393,61 @@ describe('printedAlike: what a name for every time would rename', () => {
     const all = [receipt('1', 'Asda', '2026-10-01', [['Crackers', 120], ['Prawn crackers', 400, { readAs: 'Crackers', key: 'Crackers#2' }], ['Crackers', 900, { key: 'added#1' }]])]
     expect(printedAlike(all, 'Asda', 'Crackers')).toMatchObject({ items: 1, apart: false })
     expect(printedAlike(all, 'Asda', 'Crackers', { receiptId: '1', key: 'Crackers#2' })).toMatchObject({ items: 2, apart: true })
+  })
+})
+
+// Owner, 2026-12-06: "I should be able to de-select the ones which I do not want from the list".
+describe('nameAlike: naming the ones you ticked', () => {
+  let phone: LifeDesignDB
+  const add = (id: string, day: string, price: string) => phone.entries.put({ ...areaEntry({ id: `e${id}`, text: '', expect: [] }, `2026-10-${day}`), photos: [{ id: `p${id}`, text: `ALDI\nCrackers ${price}\nTOTAL ${price}` }] })
+  beforeEach(async () => {
+    phone = openDb(`phone-${crypto.randomUUID()}`)
+    await add('1', '20', '1.20')
+    await add('2', '21', '4.50')
+    await add('3', '22', '1.30')
+  })
+  afterEach(async () => {
+    await phone.delete()
+  })
+  const receipts = async () => receiptsAndCopies(await phone.entries.toArray(), {}, {}, rememberedNamesOf((await phone.settings.get(ITEM_NAMES_SETTING))?.value)).receipts
+  const shown = async () => (await receipts()).map((r) => itemShown(r.items[0]!))
+  const products = async () => productViews(await receipts(), []).map((v) => `${v.title} ${v.times}`).sort()
+  /** Names them, the 4.50 one left out. */
+  const name = async (to: string, later: boolean) => {
+    const { list } = printedAlike(await receipts(), 'Aldi', 'Crackers')!
+    await nameAlike('Aldi', 'Crackers', to, { chosen: list.filter((a) => a.each !== 450), left: list.filter((a) => a.each === 450), later }, phone)
+  }
+
+  it('leaves one out as it was, a product of its own, and later receipts take the name', async () => {
+    await name('Rye crackers', true)
+    await add('4', '23', '1.25')
+    expect(await shown()).toEqual(['Rye crackers', 'Crackers', 'Rye crackers', 'Rye crackers'])
+    expect(await products()).toEqual(['Crackers 1', 'Rye crackers 3'])
+  })
+
+  it('without later receipts, names only the ticked ones', async () => {
+    await name('Rye crackers', false)
+    await add('4', '23', '4.60')
+    expect(await shown()).toEqual(['Rye crackers', 'Crackers', 'Rye crackers', 'Crackers'])
+    expect(await products()).toEqual(['Crackers 2', 'Rye crackers 2'])
+  })
+
+  it('takes one out after you had named them all: it goes to the name read', async () => {
+    for (const later of [true, false]) {
+      await nameItem('Aldi', 'Crackers', 'Rye crackers', phone)
+      expect(await shown()).toEqual(['Rye crackers', 'Rye crackers', 'Rye crackers'])
+      await name('Rye crackers', later)
+      expect(await shown()).toEqual(['Rye crackers', 'Crackers', 'Rye crackers'])
+      for (const id of ['1', '2', '3']) await nameOnReceipt(`e${id}`, `p${id}`, 'Crackers#1', null, 'x', phone)
+    }
+  })
+
+  it('keeps an earlier name on one left out of a new one', async () => {
+    for (const later of [true, false]) {
+      await nameItem('Aldi', 'Crackers', 'Biscuits', phone)
+      await name('Rye crackers', later)
+      expect(await shown()).toEqual(['Rye crackers', 'Biscuits', 'Rye crackers'])
+      for (const id of ['1', '2', '3']) await nameOnReceipt(`e${id}`, `p${id}`, 'Crackers#1', null, 'x', phone)
+    }
   })
 })

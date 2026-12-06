@@ -17,6 +17,8 @@ export interface ReceiptItem {
   name: string
   /** The name that was read, when you corrected it (`name` is yours): what you chose for it before is kept under this one. */
   readAs?: string
+  /** Kept out of the name you gave everything else printed alike (v0.63.0), so it's a product of its own though its name is the same. */
+  apart?: true
   /** What your AI took it for, in plain words ("Greek yoghurt, 4 pack"), when it read the receipt (v0.19.3). */
   plain?: string
   /** What you call it (v0.61.0), kept for this item at this shop: shown before your AI's. `name` stays as printed. */
