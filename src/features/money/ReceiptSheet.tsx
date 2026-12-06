@@ -4,7 +4,7 @@ import { db } from '../../db/db'
 import { changeItem, fileItem, ITEM_KINDS_SETTING, rememberItemKind } from '../../db/receiptItems'
 import { nameCard } from '../../db/statements'
 import { type CardPaid, ITEM_KINDS, itemShown, paidFor, type ReceiptItem } from '../../domain/receipts'
-import { givenBack, itemKeys, type KnownReceipt, money, offerWords, paid, rememberedKey, rememberedKindsOf, returnedOn, spentOn } from '../../domain/shopping'
+import { givenBack, itemKeys, type KnownReceipt, money, namesOf, offerWords, paid, rememberedKey, rememberedKindsOf, returnedOn, spentOn } from '../../domain/shopping'
 import { dayMonth, dayMonthLong } from '../../lib/dates'
 import { Dialog } from '../../ui/Dialog'
 import { CorrectReceipt } from './CorrectReceipt'
@@ -284,7 +284,7 @@ function ItemSheet(props: { receipt: KnownReceipt; item: ReceiptItem; itemKey: s
   const [choosingWho, setChoosingWho] = useState(false)
   const shop = receipt.shop.trim()
   const kept = useLiveQuery(async () => rememberedKindsOf((await db.settings.get(ITEM_KINDS_SETTING))?.value), [])
-  const mine = Boolean(kept?.[rememberedKey(shop, item.name)])
+  const mine = namesOf(item).some((n) => kept?.[rememberedKey(shop, n)])
   const save = async (change: Parameters<typeof changeItem>[3]) => {
     await changeItem(receipt.entryId, receipt.id, itemKey, change)
     onClose()
@@ -298,8 +298,12 @@ function ItemSheet(props: { receipt: KnownReceipt; item: ReceiptItem; itemKey: s
   }
   const backToAi = async () => {
     await changeItem(receipt.entryId, receipt.id, itemKey, { kind: null })
-    await rememberItemKind(shop, item.name, null)
+    for (const n of namesOf(item)) await rememberItemKind(shop, n, null)
     onClose()
+  }
+  // Taken back, it goes from the name that was read too, or that one would show again.
+  const fileUnder = async (who: string) => {
+    for (const n of who ? [item.name] : namesOf(item)) await fileItem(shop, n, who)
   }
   return (
     <>
@@ -346,7 +350,7 @@ function ItemSheet(props: { receipt: KnownReceipt; item: ReceiptItem; itemKey: s
         </div>
         {shop ? <p className="muted small">Later receipts with this item at {shop} follow its kind and who it was for.</p> : null}
       </Dialog>
-      {choosingWho ? <ForSheet current={item.forWho ?? ''} names={names} suggestions={suggestions} onFile={(who) => fileItem(shop, item.name, who)} onClose={() => setChoosingWho(false)} /> : null}
+      {choosingWho ? <ForSheet current={item.forWho ?? ''} names={names} suggestions={suggestions} onFile={fileUnder} onClose={() => setChoosingWho(false)} /> : null}
     </>
   )
 }

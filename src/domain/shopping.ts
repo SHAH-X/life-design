@@ -47,10 +47,9 @@ function receiptOf(photo: PhotoRef, remembered: Remembered, itemFor: NamesFiled)
   const corrected = Boolean(fix || photo.extra?.length || photo.items?.some((c) => c.name !== undefined || c.price !== undefined || c.quantity !== undefined || c.removed))
   const read: Receipt = { ...reading, shop: fix?.shop?.trim() || reading.shop, date: fix?.date ?? reading.date, total: fix?.total !== undefined ? fix.total : reading.total }
   const keys = itemKeys(reading.items)
-  const kept = withRemembered(reading.items, read.shop, remembered, itemFor)
   const gone = new Set((photo.items ?? []).filter((c) => c.removed).map((c) => c.key))
-  const added = (photo.extra ?? []).map((e, i) => ({ name: e.name, price: e.price, quantity: e.quantity, key: `added#${i + 1}` }))
-  const edited = (photo.items?.length ? withChanges(kept, photo.items) : kept).map((item, i) => ({ ...item, key: keys[i]! }))
+  const added = withRemembered((photo.extra ?? []).map((e, i) => ({ name: e.name, price: e.price, quantity: e.quantity, key: `added#${i + 1}` })), [], read.shop, remembered, itemFor)
+  const edited = withChanges(withRemembered(reading.items, photo.items ?? [], read.shop, remembered, itemFor), photo.items ?? []).map((item, i) => ({ ...item, key: keys[i]! }))
   const text = photo.ai?.text || photo.text || ''
   if (corrected) read.edited = true
   if (read.refund) {
@@ -194,15 +193,20 @@ export function rememberedNamesOf(value: unknown): NamesFiled {
   return Object.fromEntries(Object.entries(value).filter((entry): entry is [string, string] => typeof entry[1] === 'string' && entry[1].trim() !== ''))
 }
 
-/** Items with the kind you remembered for them at this shop laid over your AI's, and who you filed them under. A saving
- *  has neither to give. */
-function withRemembered(items: readonly ReceiptItem[], shop: string, remembered: Remembered, itemFor: NamesFiled): ReceiptItem[] {
+/** The names an item's choices may be kept under, the one to use first: yours when you corrected it, then the one read. */
+export const namesOf = (item: Pick<ReceiptItem, 'name' | 'readAs'>): string[] => (item.readAs ? [item.name, item.readAs] : [item.name])
+
+/** Items with the kind you remembered for them at this shop laid over your AI's, and who you filed them under. An item you
+ *  renamed (in `changes`) goes by its new name, else by the one read. A saving has neither to give. */
+function withRemembered(items: readonly ReceiptItem[], changes: readonly ItemChange[], shop: string, remembered: Remembered, itemFor: NamesFiled): ReceiptItem[] {
   if (!shop.trim() || (!Object.keys(remembered).length && !Object.keys(itemFor).length)) return [...items]
-  return items.map((item) => {
+  const keys = itemKeys(items)
+  return items.map((item, i) => {
     if (item.price <= 0) return item
-    const key = rememberedKey(shop, item.name)
-    const kind = remembered[key]
-    const who = itemFor[key]
+    const yours = changes.find((c) => c.key === keys[i])?.name
+    const keptAs = namesOf(yours ? { name: yours, readAs: item.name } : item).map((name) => rememberedKey(shop, name))
+    const kind = keptAs.map((key) => remembered[key]).find(Boolean)
+    const who = keptAs.map((key) => itemFor[key]).find(Boolean)
     return kind || who ? { ...item, ...(kind ? { kind } : {}), ...(who ? { forWho: who } : {}) } : item
   })
 }
@@ -217,7 +221,7 @@ function withChanges(items: readonly ReceiptItem[], changes: readonly ItemChange
     return {
       ...item,
       ...(change.kind ? { kind: change.kind } : {}),
-      ...(change.name ? { name: change.name, plain: change.name } : {}),
+      ...(change.name ? { name: change.name, plain: change.name, ...(change.name !== item.name ? { readAs: item.name } : {}) } : {}),
       ...(change.price !== undefined ? { price: change.price } : {}),
       ...(change.quantity ? { quantity: change.quantity } : {}),
       ...(change.returned && item.price > 0 ? { returned: true as const } : {}),

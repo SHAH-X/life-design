@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { type LifeDesignDB, openDb } from '../../src/db/db'
 import { createBackup } from '../../src/db/backup'
 import { approveReceipt, changeItem, correctReceipt, fileItem, ITEM_FOR_SETTING, ITEM_KINDS_SETTING, rememberItemKind } from '../../src/db/receiptItems'
-import { receiptChanges, rememberedKey, rememberedKindsOf, rememberedNamesOf } from '../../src/domain/shopping'
+import { receiptChanges, receiptsAndCopies, rememberedKey, rememberedKindsOf, rememberedNamesOf } from '../../src/domain/shopping'
 import type { Entry } from '../../src/db/types'
 import { resetCorrection } from '../../src/db/receiptItems'
 import { areaEntry } from '../fixtures/areas'
@@ -201,5 +201,44 @@ describe('correctReceipt: putting a receipt right, with a note of what changed (
     expect(receiptChanges(before, after, '£')).toEqual(['Shop ALDI → Aldi', 'Day 2026-10-05 → 2026-10-06', 'Total £9.99 → £5.70', 'Removed Milk £1.20', 'Added Bread £1.20'])
     expect(receiptChanges(before, before, '£')).toEqual([])
     expect(receiptChanges({ ...before, items: [{ name: 'Coffee', price: 450, quantity: 1 }] }, { ...before, items: [{ name: 'Coffee', price: 400, quantity: 2 }] }, '£')).toEqual(['Coffee £4.50 → £4.00 × 2'])
+  })
+})
+
+// Found 2026-12-06, since v0.54.0: a kind or a name chosen for an item you had renamed was kept under its new name and looked for
+// under the one read, so it never showed; an item you had added was never looked for at all.
+describe('a kind and who it was for, on an item you renamed or added', () => {
+  let phone: LifeDesignDB
+  beforeEach(async () => {
+    phone = openDb(`phone-${crypto.randomUUID()}`)
+    await phone.entries.put({ ...areaEntry({ id: 'e1', text: '', expect: [] }, '2026-10-20'), photos: [{ id: 'p1', text: 'ALDI\nBre4d 1.20\nMilk 0.90\nTOTAL 2.10' }] })
+  })
+  afterEach(async () => {
+    await phone.delete()
+  })
+  const shown = async () => {
+    const [kinds, names] = [rememberedKindsOf((await phone.settings.get(ITEM_KINDS_SETTING))?.value), rememberedNamesOf((await phone.settings.get(ITEM_FOR_SETTING))?.value)]
+    const { receipts, held } = receiptsAndCopies(await phone.entries.toArray(), kinds, names)
+    return [...receipts, ...held][0]!.items.map((i) => [i.name, i.kind, i.forWho])
+  }
+
+  it('shows what you chose after renaming it', async () => {
+    await correctReceipt('e1', 'p1', { items: [{ key: 'Bre4d#1', name: 'Bread' }], extra: [] }, ['x'], phone)
+    await rememberItemKind('ALDI', 'Bread', 'Bread and bakery', phone)
+    await fileItem('ALDI', 'Bread', 'Sam', phone)
+    expect((await shown())[0]).toEqual(['Bread', 'Bread and bakery', 'Sam'])
+  })
+
+  it('keeps what you chose before renaming it', async () => {
+    await rememberItemKind('ALDI', 'Bre4d', 'Bread and bakery', phone)
+    await fileItem('ALDI', 'Bre4d', 'Sam', phone)
+    await correctReceipt('e1', 'p1', { items: [{ key: 'Bre4d#1', name: 'Bread' }], extra: [] }, ['x'], phone)
+    expect((await shown())[0]).toEqual(['Bread', 'Bread and bakery', 'Sam'])
+  })
+
+  it('shows what you chose for an item you added', async () => {
+    await correctReceipt('e1', 'p1', { fix: { total: 330 }, items: [], extra: [{ name: 'Eggs', price: 120, quantity: 1 }] }, ['x'], phone)
+    await rememberItemKind('ALDI', 'Eggs', 'Dairy and eggs', phone)
+    await fileItem('ALDI', 'Eggs', 'Sam', phone)
+    expect((await shown()).at(-1)).toEqual(['Eggs', 'Dairy and eggs', 'Sam'])
   })
 })

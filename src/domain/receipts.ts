@@ -15,6 +15,8 @@ export interface ReceiptItem {
   /** As printed, its codes left out ("GRK YOG 4PK"): what price changes and repeats match on, as a shop prints the same
    *  name each time. */
   name: string
+  /** The name that was read, when you corrected it (`name` is yours): what you chose for it before is kept under this one. */
+  readAs?: string
   /** What your AI took it for, in plain words ("Greek yoghurt, 4 pack"), when it read the receipt (v0.19.3). */
   plain?: string
   /** In minor units; a saving is negative. */
