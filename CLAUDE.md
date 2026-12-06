@@ -59,7 +59,7 @@ https://shah-x.github.io/life-design/. What the app does and why: `DECISIONS.md`
 - Purpose questions are helpers above one writing box, never fields to fill.
 
 ## No ratings (owner: "I don't want any rating to be given")
-- Nothing asks for or shows a rating, score, average or scale: not numbers, stars or ordered word scales. Plain counts, dates and the time logged are fine. Energy, engagement, flow and search by meaning's closeness are worked out and stored, never shown. `tests/e2e/no-scores.spec.ts` guards the main screens and Insights' pages.
+- Nothing asks for or shows a rating, score, average or scale: not numbers, stars or ordered word scales. Plain counts, dates and the time logged are fine, and so is Buy again / Not again on a product you bought (Worth buying, owner 2026-12-06): two answers, never a scale. Energy, engagement, flow and search by meaning's closeness are worked out and stored, never shown. `tests/e2e/no-scores.spec.ts` guards the main screens and Insights' pages.
 - Insights speak of what you've written, never causes ("in 4 of your 5 entries", never "because"), and every line opens to its entries. A possible insight needs 3+ finished entries mostly one way, a weekly line 2+; drafts and skipped answers never count. Nothing to choose or fill in, and nothing said twice (`contextHighlights`).
 - Check every new feature against DECISIONS, "Never".
 

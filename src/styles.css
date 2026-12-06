@@ -4816,6 +4816,7 @@ body:has(dialog.sheet.full[open]) :is(.tabbar, .banner, .notice.strip) {
 }
 .product-shop {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: baseline;
   gap: 8px;
@@ -4940,6 +4941,12 @@ button.doc-row {
 }
 button.product-row {
   padding-inline: 0;
+}
+/* Worth buying (v0.60.0): the row that opens it, a button in a month card's look. The layout pass is still owed. */
+.worth-open {
+  width: 100%;
+  margin: var(--space-3) 0;
+  text-align: left;
 }
 .product-chevron {
   display: inline-block;

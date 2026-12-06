@@ -5,10 +5,12 @@ import { changeItem, fileItem, ITEM_KINDS_SETTING, rememberItemKind } from '../.
 import { nameCard } from '../../db/statements'
 import { type CardPaid, ITEM_KINDS, itemShown, paidFor, type ReceiptItem } from '../../domain/receipts'
 import { givenBack, itemKeys, type KnownReceipt, money, namesOf, offerWords, paid, rememberedKey, rememberedKindsOf, returnedOn, spentOn } from '../../domain/shopping'
+import { type ItemMarks, markFor } from '../../domain/worthBuying'
 import { dayMonth, dayMonthLong } from '../../lib/dates'
 import { Dialog } from '../../ui/Dialog'
 import { CorrectReceipt } from './CorrectReceipt'
 import { ForSheet } from './PaymentSheets'
+import { markLabel, MarkSheet } from './WorthBuying'
 
 // One receipt (v0.20.18, owner 2026-10-31: "i cannot see the item in that receipt or which category the item … is
 // assigned to"): its items, each with its price and kind, and a tap to choose another kind or say you returned it. A
@@ -44,14 +46,14 @@ export interface PaidWith {
 const cardWords = (card: CardPaid) => `${card.scheme ?? 'Card'} ending ${card.last4}`
 
 /** A receipt's items and what it came to; "Open the entry" for its photo and journal. */
-export function ReceiptSheet(props: { receipt: KnownReceipt; names: string[]; suggestions: string[]; paidWith?: PaidWith; onApprove: (approve: boolean) => Promise<void>; onOpenEntry: () => void; onClose: () => void }) {
-  const { receipt, names, suggestions, paidWith, onApprove, onOpenEntry, onClose } = props
+export function ReceiptSheet(props: { receipt: KnownReceipt; names: string[]; suggestions: string[]; marks: ItemMarks; paidWith?: PaidWith; onApprove: (approve: boolean) => Promise<void>; onOpenEntry: () => void; onClose: () => void }) {
+  const { receipt, names, suggestions, marks, paidWith, onApprove, onOpenEntry, onClose } = props
   const [chosen, setChosen] = useState<number | null>(null)
   const [choosingCard, setChoosingCard] = useState(false)
   const [correcting, setCorrecting] = useState(false)
   const keys = itemKeys(receipt.items).map((key, i) => receipt.items[i]!.key ?? key)
   const item = chosen === null ? undefined : receipt.items[chosen]
-  if (item && chosen !== null) return <ItemSheet receipt={receipt} item={item} itemKey={keys[chosen]!} names={names} suggestions={suggestions} onClose={() => setChosen(null)} />
+  if (item && chosen !== null) return <ItemSheet receipt={receipt} item={item} itemKey={keys[chosen]!} names={names} suggestions={suggestions} marks={marks} onClose={() => setChosen(null)} />
   if (choosingCard && paidWith?.card) return <CardSheet card={paidWith.card} said={paidWith.said} accounts={paidWith.accounts} paymentAccount={paidWith.paymentAccount} onClose={() => setChoosingCard(false)} />
   if (correcting) return <CorrectReceipt receipt={receipt} onClose={() => setCorrecting(false)} />
   const returned = returnedOn(receipt)
@@ -278,11 +280,13 @@ function ItemText({ item, currency }: { item: ReceiptItem; currency: string }) {
 
 /** One item: whether you returned it, and what kind it is. Each tap is kept, and goes back to the receipt. A kind you
  *  choose is kept for this item at this shop, on every receipt (v0.20.37); where no shop was read, for this receipt only. */
-function ItemSheet(props: { receipt: KnownReceipt; item: ReceiptItem; itemKey: string; names: string[]; suggestions: string[]; onClose: () => void }) {
-  const { receipt, item, itemKey, names, suggestions, onClose } = props
+function ItemSheet(props: { receipt: KnownReceipt; item: ReceiptItem; itemKey: string; names: string[]; suggestions: string[]; marks: ItemMarks; onClose: () => void }) {
+  const { receipt, item, itemKey, names, suggestions, marks, onClose } = props
   const name = useId()
   const [choosingWho, setChoosingWho] = useState(false)
+  const [marking, setMarking] = useState(false)
   const shop = receipt.shop.trim()
+  const markKeys = namesOf(item).map((n) => rememberedKey(shop, n))
   const kept = useLiveQuery(async () => rememberedKindsOf((await db.settings.get(ITEM_KINDS_SETTING))?.value), [])
   const mine = namesOf(item).some((n) => kept?.[rememberedKey(shop, n)])
   const save = async (change: Parameters<typeof changeItem>[3]) => {
@@ -315,6 +319,9 @@ function ItemSheet(props: { receipt: KnownReceipt; item: ReceiptItem; itemKey: s
           <div className="button-row" style={{ display: 'flex', gap: '8px', margin: '8px 0 16px', flexWrap: 'wrap' }}>
             <button type="button" className="small-link" onClick={() => setChoosingWho(true)}>
               {item.forWho ? `For: ${item.forWho}` : '+ Who was it for?'}
+            </button>
+            <button type="button" className="small-link" onClick={() => setMarking(true)}>
+              {markLabel(markFor(marks, markKeys))}
             </button>
           </div>
         ) : null}
@@ -351,6 +358,7 @@ function ItemSheet(props: { receipt: KnownReceipt; item: ReceiptItem; itemKey: s
         {shop ? <p className="muted small">Later receipts with this item at {shop} follow its kind and who it was for.</p> : null}
       </Dialog>
       {choosingWho ? <ForSheet current={item.forWho ?? ''} names={names} suggestions={suggestions} onFile={fileUnder} onClose={() => setChoosingWho(false)} /> : null}
+      {marking ? <MarkSheet target={{ keys: markKeys, shop, name: itemShown(item) }} marks={marks} onClose={() => setMarking(false)} /> : null}
     </>
   )
 }

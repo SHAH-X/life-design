@@ -43,6 +43,7 @@ The app is a phone-only journal with a Money tab. No server, account, cloud sync
 | Price per litre or kg, across shops | PARTIAL (v0.55.0) | Only where a size is printed (about 10% of the made-up lines; real share unknown), and across shops only for products you said are the same |
 | Spend by kind, repeats | EXISTING | `kindsOf`, `repeats` |
 | Regular list, basket comparison | PARTIAL (v0.55.0) | A star and a switch; no basket total yet |
+| What you'd buy again, by shop | EXISTING (v0.60.0) | `worthBuying.ts`: Buy again or Not again with a note, for one shop's item; only what's on a receipt |
 
 ## D. Recurring and subscriptions
 | Capability | Status | Where / note |
@@ -74,7 +75,7 @@ The app is a phone-only journal with a Money tab. No server, account, cloud sync
 The phone can't run in the background. Present: receipts are read when added, a backup nudge after 7 days, duplicate checks, and (v0.58.0) one quiet line on Today when it is opened (a payment far above its payee's earlier ones, or a price that rose). No automation log: nothing runs unseen.
 
 ## Reliability and security notes
-- Data loss is the main risk: backup is by hand (share menu); iOS can clear website data. The backup nudge now counts documents, bills, budgets and products too (v0.57.0: it didn't).
+- Data loss is the main risk: backup is by hand (share menu); iOS can clear website data. The backup nudge now counts documents, bills, budgets and products too (v0.57.0: it didn't), and what you'd buy again (v0.60.0).
 - Money choices are lists in `settings`. Read-then-write races lost choices made at once: fixed in v0.53.0 (`changeSetting`).
 - Receipt approvals and corrections leave a note in `auditLog` (v0.54.0); other changes (payment names, kinds) leave none.
 - IndexedDB, including the AI key, is not encrypted at rest; a backup can be password-protected.

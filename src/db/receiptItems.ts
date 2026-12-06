@@ -1,5 +1,6 @@
 import type { ItemKind } from '../domain/receipts'
 import { rememberedKey, rememberedKindsOf, rememberedNamesOf } from '../domain/shopping'
+import { ITEM_MARKS_SETTING, type ItemMark, marksOf, type MarkTarget } from '../domain/worthBuying'
 import { db as defaultDb, type LifeDesignDB } from './db'
 import { changeSetting } from './repo'
 import { guardWrite } from './saveErrors'
@@ -163,6 +164,19 @@ export async function fileItem(shop: string, name: string, who: string, database
     (row) => {
       const { [key]: _, ...rest } = rememberedNamesOf(row?.value)
       return who.trim() ? { ...rest, [key]: who.trim() } : rest
+    },
+    database,
+  )
+}
+
+/** Marks an item at its shop, under the first of its keys; a mark under another (the name read, before you corrected it) moves
+ *  there. Null takes the mark back. */
+export async function markItem(target: MarkTarget, said: Pick<ItemMark, 'mark' | 'note'> | null, database: LifeDesignDB = defaultDb): Promise<void> {
+  await changeSetting(
+    ITEM_MARKS_SETTING,
+    (row) => {
+      const rest = Object.fromEntries(Object.entries(marksOf(row?.value)).filter(([key]) => !target.keys.includes(key)))
+      return said ? { ...rest, [target.keys[0]!]: { mark: said.mark, note: said.note.trim(), shop: target.shop, name: target.name, at: Date.now() } } : rest
     },
     database,
   )

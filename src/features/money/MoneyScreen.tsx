@@ -29,6 +29,7 @@ import { cardAccountOf, classify, forNamesOf, giftCardsBefore, isGiftCardBuy, ki
 import { notReadYet } from '../../domain/aiReading'
 import { approvalOf, inWords, type KnownReceipt, money, onCard, receiptsAndCopies, rememberedKindsOf, rememberedNamesOf, shoppingMonth, shoppingMonths } from '../../domain/shopping'
 import { productViews } from '../../domain/products'
+import { ITEM_MARKS_SETTING, marksOf, worthBuying } from '../../domain/worthBuying'
 import { approveReceipt, ITEM_FOR_SETTING, ITEM_KINDS_SETTING } from '../../db/receiptItems'
 import { dayMonth, monthYear, toDateKey } from '../../lib/dates'
 import { hashFor } from '../../lib/route'
@@ -49,6 +50,7 @@ import { BillsTile } from './Bills'
 import { PricesGroup, ProductSheet } from './Prices'
 import { type PaidWith, ReceiptSheet } from './ReceiptSheet'
 import { useAccountNames } from './useAccountNames'
+import { WorthBuyingRow, WorthBuyingSheet } from './WorthBuying'
 import { Icon } from '../../ui/Icon'
 import { BackLink } from '../../ui/BackLink'
 
@@ -78,6 +80,8 @@ export function MoneyScreen({ sub, legacyView }: { sub: string | null; legacyVie
   const notes = useLiveQuery(async () => accountNamesOf(await db.settings.get(PAYMENT_NOTES)), [])
   const remembered = useLiveQuery(async () => rememberedKindsOf((await db.settings.get(ITEM_KINDS_SETTING))?.value), [])
   const itemFor = useLiveQuery(async () => rememberedNamesOf((await db.settings.get(ITEM_FOR_SETTING))?.value), [])
+  const marks = useLiveQuery(async () => marksOf((await db.settings.get(ITEM_MARKS_SETTING))?.value), [])
+  const [worthOpen, setWorthOpen] = useState(false)
   const receiptReviews = useLiveQuery(async () => receiptReviewState((await db.settings.get(RECEIPT_REVIEWS))?.value), [])
   const cardAccounts = useLiveQuery(async () => accountNamesOf(await db.settings.get(CARD_ACCOUNTS)), [])
   const [payment, setPayment] = useState<{ line: MoneyLine; way: string; group?: PayeeGroup } | null>(null)
@@ -105,7 +109,7 @@ export function MoneyScreen({ sub, legacyView }: { sub: string | null; legacyVie
     if (legacyView) setView(legacyView)
   }, [legacyView])
   // Render only once loaded, so nothing jumps under your finger.
-  if (entries === undefined || bankLines === undefined || statements === undefined || investLines === undefined || investSummaries === undefined || productRecords === undefined || own === undefined || names === undefined || payeeNames === undefined || paymentNames === undefined || payeeFor === undefined || paymentFor === undefined || kinds === undefined || notes === undefined || remembered === undefined || itemFor === undefined || receiptReviews === undefined || cardAccounts === undefined || closed === undefined || ownWords === undefined || purpose === undefined) return <Loading />
+  if (entries === undefined || bankLines === undefined || statements === undefined || investLines === undefined || investSummaries === undefined || productRecords === undefined || own === undefined || names === undefined || payeeNames === undefined || paymentNames === undefined || payeeFor === undefined || paymentFor === undefined || kinds === undefined || notes === undefined || remembered === undefined || itemFor === undefined || marks === undefined || receiptReviews === undefined || cardAccounts === undefined || closed === undefined || ownWords === undefined || purpose === undefined) return <Loading />
 
   const byId = new Map(entries.map((e) => [e.id, e]))
   const openEntry = (receipt: KnownReceipt) => {
@@ -114,6 +118,7 @@ export function MoneyScreen({ sub, legacyView }: { sub: string | null; legacyVie
   }
   const { receipts, copies, refunds, held } = receiptsAndCopies(entries, remembered, itemFor)
   const products = productViews(receipts, productRecords)
+  const markedShops = worthBuying(marks, products)
   const openProduct = productKey ? products.find((p) => p.members.includes(productKey)) : undefined
   // Receipts added here not read yet (v0.26.0): said, so one never vanishes until it's read.
   const counted = new Set([...receipts, ...held, ...refunds].map((r) => r.id).concat(copies.map((c) => c.copy.id)))
@@ -280,6 +285,7 @@ export function MoneyScreen({ sub, legacyView }: { sub: string | null; legacyVie
         ) : view === 'receipts' ? (
           <>
             <AddReceipt waiting={receiptsWaiting} />
+            {receipts.length || held.length || markedShops.length ? <WorthBuyingRow shops={markedShops} onOpen={() => setWorthOpen(true)} /> : null}
             <ReceiptsMonth
               key={`receipts-${month}`}
               receipts={receipts}
@@ -427,12 +433,14 @@ export function MoneyScreen({ sub, legacyView }: { sub: string | null; legacyVie
             }}
           />
         ) : null}
-        {openProduct ? <ProductSheet view={openProduct} onClose={() => setProductKey(null)} /> : null}
+        {openProduct ? <ProductSheet view={openProduct} marks={marks} onClose={() => setProductKey(null)} /> : null}
+        {worthOpen ? <WorthBuyingSheet shops={markedShops} marks={marks} onClose={() => setWorthOpen(false)} /> : null}
         {openReceipt ? (
           <ReceiptSheet
             receipt={openReceipt}
             names={forNames}
             suggestions={forSuggestions}
+            marks={marks}
             paidWith={openReceipt.refund ? undefined : paidWith(openReceipt)}
             onApprove={(approve) => approveReceipt(openReceipt.entryId, openReceipt.id, approve ? approvalOf(openReceipt) : null)}
             onOpenEntry={() => {

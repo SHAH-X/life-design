@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { type LifeDesignDB, openDb } from '../../src/db/db'
-import { fileItem, ITEM_FOR_SETTING, ITEM_KINDS_SETTING, rememberItemKind } from '../../src/db/receiptItems'
+import { fileItem, ITEM_FOR_SETTING, ITEM_KINDS_SETTING, markItem, rememberItemKind } from '../../src/db/receiptItems'
 import {
   ACCOUNT_NAMES,
   accountNamesOf,
@@ -20,6 +20,7 @@ import {
   ownPayeesOf,
   setPayeeKind,
 } from '../../src/db/statements'
+import { ITEM_MARKS_SETTING, marksOf } from '../../src/domain/worthBuying'
 import { rememberedKindsOf, rememberedNamesOf } from '../../src/domain/shopping'
 
 // Step 1 (owner-approved plan, 2026-11-23): Money's choices are lists kept in `settings`. Two saved at nearly the same
@@ -59,5 +60,11 @@ describe('settings that are lists keep every choice made at once', () => {
     await Promise.all([rememberItemKind('Aldi', 'Milk', 'Drinks', phone), rememberItemKind('Aldi', 'Bread', 'Cupboard', phone), fileItem('Aldi', 'Milk', 'Sam', phone), fileItem('Aldi', 'Bread', 'Alex', phone)])
     expect(Object.keys(rememberedKindsOf(await value(ITEM_KINDS_SETTING))).length).toBe(2)
     expect(Object.keys(rememberedNamesOf(await value(ITEM_FOR_SETTING))).length).toBe(2)
+  })
+
+  it('what you would buy again', async () => {
+    const mark = (name: string) => markItem({ keys: [`aldi|${name}`], shop: 'Aldi', name }, { mark: 'again', note: '' }, phone)
+    await Promise.all([mark('milk'), mark('bread'), mark('eggs')])
+    expect(Object.keys(marksOf(await value(ITEM_MARKS_SETTING))).sort()).toEqual(['aldi|bread', 'aldi|eggs', 'aldi|milk'])
   })
 })

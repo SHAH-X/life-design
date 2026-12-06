@@ -2,11 +2,13 @@ import { useId, useState } from 'react'
 import { joinProduct, listProduct, notSameProduct, splitProduct } from '../../db/products'
 import { titleCaseShouted } from '../../domain/money'
 import { compareShops, listedProducts, type ProductView, type Sighting, type UnitKind } from '../../domain/products'
+import { type ItemMarks, markFor, type MarkTarget } from '../../domain/worthBuying'
 import { money } from '../../lib/money'
 import { shortDayMonth } from '../../lib/dates'
 import { PriceDots, PriceSteps } from '../../ui/charts/PriceCharts'
 import { Dialog } from '../../ui/Dialog'
 import { Switch } from '../../ui/Switch'
+import { markLabel, MarkSheet } from './WorthBuying'
 
 // What you paid for a product, at each shop (step 3, 2026-11-23): a list in Receipts, and a sheet for each product (the picture
 // the owner approved as a mock). What you paid on the day you paid it: never what a shop charges now.
@@ -68,7 +70,8 @@ export function PricesGroup({ views, onOpen }: { views: readonly ProductView[]; 
 }
 
 /** One product: where it was bought and what it cost, the shops side by side where you joined them, one shop over time. */
-export function ProductSheet({ view, onClose }: { view: ProductView; onClose: () => void }) {
+export function ProductSheet({ view, marks, onClose }: { view: ProductView; marks: ItemMarks; onClose: () => void }) {
+  const [marking, setMarking] = useState<MarkTarget | null>(null)
   const currency = view.last.currency || '£'
   const compare = compareShops(view)
   const [shown, setShown] = useState(view.shops.find((s) => s.last === view.last)?.key ?? view.shops[0]!.key)
@@ -82,6 +85,7 @@ export function ProductSheet({ view, onClose }: { view: ProductView; onClose: ()
   const points = line.sightings.map((s) => ({ date: s.date, value: value(s), said: say(s), offer: s.saving > 0 }))
   const fmt = (pence: number) => `£${(pence / 100).toFixed(2)}`
   return (
+    <>
     <Dialog title={view.title} onClose={onClose} full>
       <p className="muted small">
         {view.shops.map((s) => shopWords(s.shop)).join(' · ')} · on {view.times} {view.times === 1 ? 'receipt' : 'receipts'}
@@ -115,6 +119,10 @@ export function ProductSheet({ view, onClose }: { view: ProductView; onClose: ()
             <span>
               {shopWords(s.shop)} · {sightingWords(s.last)} · {shortDayMonth(s.last.date)}
             </span>
+            {/* A mark is each shop's own, joined or not (v0.60.0). */}
+            <button type="button" className="small-link" aria-label={`${markLabel(markFor(marks, [s.key]))} ${shopWords(s.shop)}`} onClick={() => setMarking({ keys: [s.key], shop: s.shop, name: s.title })}>
+              {markLabel(markFor(marks, [s.key]))}
+            </button>
             {view.shops.length > 1 ? (
               <button type="button" className="small-link" aria-label={`Not the same product: ${shopWords(s.shop)}`} onClick={() => void splitProduct(ref, s.key)}>
                 Not the same
@@ -195,5 +203,7 @@ export function ProductSheet({ view, onClose }: { view: ProductView; onClose: ()
       <Switch label="On my regular list" hint="so it comes first in Prices you’ve paid" checked={view.regular} onChange={(on) => void listProduct(ref, on)} />
       <p className="muted small">Only what your receipts say, on the days shown.</p>
     </Dialog>
+    {marking ? <MarkSheet target={marking} marks={marks} onClose={() => setMarking(null)} /> : null}
+    </>
   )
 }

@@ -258,6 +258,68 @@ test('Prices you’ve paid: a product’s price per litre, joined to another sho
   await expect(page.getByRole('dialog').locator('.product-shop')).toHaveCount(1)
 })
 
+// Worth buying (v0.60.0, owner 2026-12-06): what you'd buy again, or not, kept for one shop's item, in a list for each shop.
+test('Worth buying: marked from a receipt and from a product, listed by shop with its price and note, changed and removed', async ({ page }, testInfo) => {
+  await restoreReceipts(page, testInfo.outputPath('receipts.json'))
+  await page.goto('./#/money')
+  await page.getByRole('button', { name: 'Receipts', exact: true }).click()
+  const row = page.getByRole('button', { name: /^Worth buying/ })
+  await expect(row).toContainText('What you liked, by shop')
+  await row.click()
+  const list = page.getByRole('dialog', { name: 'Worth buying' })
+  await expect(list).toContainText('Nothing marked yet.')
+  await list.getByRole('button', { name: 'Close', exact: true }).click()
+
+  // From a receipt's item: nothing is kept until an answer is chosen and saved.
+  await line(page, /^ALDI/).click()
+  await page.getByRole('region', { name: 'Shops' }).getByRole('button', { name: /5 Oct/ }).first().click()
+  await page.getByRole('dialog', { name: 'ALDI' }).getByRole('button', { name: /Coffee/ }).click()
+  const item = page.getByRole('dialog', { name: 'Coffee' })
+  await item.getByRole('button', { name: '+ Buy it again?' }).click()
+  const sheet = page.getByRole('dialog', { name: 'Buy it again?' })
+  await expect(sheet.getByRole('button', { name: 'Save' })).toBeDisabled()
+  await expectNoScores(page, 'Buy it again?')
+  await sheet.getByRole('radio', { name: 'Not again' }).check()
+  await sheet.getByRole('textbox').fill('too bitter')
+  await sheet.getByRole('button', { name: 'Save' }).click()
+  await expect(item.getByRole('button', { name: 'You said: Not again' })).toBeVisible()
+  await item.getByRole('button', { name: 'Close', exact: true }).click()
+  await page.getByRole('dialog', { name: 'ALDI' }).getByRole('button', { name: 'Close', exact: true }).click()
+
+  // From a product's sheet.
+  await page.getByRole('region', { name: 'Prices you’ve paid' }).getByRole('button', { name: new RegExp(MILK) }).click()
+  const product = page.getByRole('dialog', { name: MILK })
+  await product.getByRole('button', { name: /^\+ Buy it again\?/ }).click()
+  await sheet.getByRole('radio', { name: 'Buy again' }).check()
+  await sheet.getByRole('button', { name: 'Save' }).click()
+  await expect(product.getByRole('button', { name: /^You said: Buy again/ })).toBeVisible()
+
+  // Kept over a reload, each under its own shop.
+  await page.reload()
+  await page.getByRole('button', { name: 'Receipts', exact: true }).click()
+  await expect(row).toContainText('1 to buy again · 1 not again')
+  await row.click()
+  await expect(list.getByRole('region', { name: 'Not again' }).getByRole('button')).toContainText(['Coffee'])
+  await expect(list.getByRole('region', { name: 'Not again' })).toContainText('£4.50')
+  await expect(list.getByRole('region', { name: 'Not again' })).toContainText('“too bitter”')
+  await expect(list).not.toContainText(MILK)
+  await expectNoScores(page, 'Worth buying')
+  await list.getByRole('button', { name: 'Tesco' }).click()
+  const milk = list.getByRole('region', { name: 'Buy again' }).getByRole('button', { name: new RegExp(MILK) })
+  await expect(milk).toContainText('£1.65')
+  await expect(list).not.toContainText('Coffee')
+
+  // Changed, then removed on a second tap.
+  await milk.click()
+  await sheet.getByRole('radio', { name: 'Not again' }).check()
+  await sheet.getByRole('button', { name: 'Save' }).click()
+  await list.getByRole('region', { name: 'Not again' }).getByRole('button', { name: new RegExp(MILK) }).click()
+  await sheet.getByRole('button', { name: 'Remove the mark' }).click()
+  await sheet.getByRole('button', { name: 'Tap again to remove it' }).click()
+  await expect(list.getByRole('button', { name: 'Tesco' })).toHaveCount(0)
+  await expect(list).toContainText('Coffee')
+})
+
 // Audit 2026-11-23 (high): the form's running line added shelf prices and ignored an offer, so a receipt that added up said "over", and a correction
 // beside an offer could hold it back.
 test('Correct this receipt: an offer is kept with its item, the running line counts what was paid, and the receipt still counts', async ({ page }, testInfo) => {
