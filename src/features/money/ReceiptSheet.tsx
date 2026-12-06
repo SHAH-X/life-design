@@ -55,7 +55,7 @@ export function ReceiptSheet(props: { receipt: KnownReceipt; /** Every receipt, 
   const item = chosen === null ? undefined : receipt.items[chosen]
   if (item && chosen !== null) return <ItemSheet receipt={receipt} all={all} item={item} itemKey={keys[chosen]!} names={names} suggestions={suggestions} marks={marks} onClose={() => setChosen(null)} />
   if (choosingCard && paidWith?.card) return <CardSheet card={paidWith.card} said={paidWith.said} accounts={paidWith.accounts} paymentAccount={paidWith.paymentAccount} onClose={() => setChoosingCard(false)} />
-  if (correcting) return <CorrectReceipt receipt={receipt} all={all} onClose={() => setCorrecting(false)} />
+  if (correcting) return <CorrectReceipt receipt={receipt} onClose={() => setCorrecting(false)} />
   const returned = returnedOn(receipt)
   const offers = receipt.items.reduce((s, it) => s + (it.saving ?? (it.price < 0 ? -it.price : 0)), 0)
   const footer = (

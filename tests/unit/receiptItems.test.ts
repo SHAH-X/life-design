@@ -4,7 +4,7 @@ import { type LifeDesignDB, openDb } from '../../src/db/db'
 import { createBackup } from '../../src/db/backup'
 import { approveReceipt, changeItem, correctReceipt, fileItem, ITEM_FOR_SETTING, ITEM_KINDS_SETTING, rememberItemKind } from '../../src/db/receiptItems'
 import { productViews } from '../../src/domain/products'
-import { type KnownReceipt, ITEM_NAMES_SETTING, namesForEvery, printedAlike, receiptChanges, receiptsAndCopies, rememberedKey, rememberedKindsOf, rememberedNamesOf, spentOn } from '../../src/domain/shopping'
+import { type KnownReceipt, ITEM_NAMES_SETTING, namesOnReceipt, printedAlike, receiptChanges, receiptsAndCopies, rememberedKey, rememberedKindsOf, rememberedNamesOf, spentOn } from '../../src/domain/shopping'
 import type { Entry } from '../../src/db/types'
 import { nameAlike, nameItem, nameOnReceipt, resetCorrection } from '../../src/db/receiptItems'
 import { itemShown } from '../../src/domain/receipts'
@@ -352,22 +352,19 @@ describe('what you call an item (v0.61.0)', () => {
 })
 
 // Owner, 2026-12-06: one of three alike was renamed in "Correct this receipt", and the others kept the old name.
-describe('namesForEvery: a name typed in "Correct this receipt"', () => {
+describe('namesOnReceipt: a name typed in "Correct this receipt"', () => {
   const item = (key: string, name: string, price: number, more: object = {}) => ({ key, name, price, quantity: 1, ...more })
-  const every = (items: ReturnType<typeof item>[], typed: Record<string, string>) => [...namesForEvery(items, new Map(Object.entries(typed)))]
+  const names = (items: ReturnType<typeof item>[], typed: Record<string, string>) => Object.fromEntries(namesOnReceipt(items, new Map(Object.entries(typed))))
 
-  it('is for every one the shop prints alike, whatever the quantity', () => {
-    const three = [item('Lemonade#1', 'Lemonade', 300), item('Lemonade#2', 'Lemonade', 300), item('Lemonade#3', 'LEMONADE', 600, { quantity: 2 })]
-    expect(every(three, { 'Lemonade#1': 'Lemonade, 330ml x 6' })).toEqual([['Lemonade', 'Lemonade, 330ml x 6']])
+  it('goes to the lines alike at the same price each, and not to one at another price', () => {
+    const lines = [item('Lemonade#1', 'Lemonade', 300), item('Lemonade#2', 'Lemonade', 300), item('LEMONADE#1', 'LEMONADE', 600, { quantity: 2 }), item('Lemonade#3', 'Lemonade', 450), item('added#1', 'Lemonade', 300)]
+    expect(names(lines, { 'Lemonade#1': 'Fizzy' })).toEqual({ 'Lemonade#1': 'Fizzy', 'Lemonade#2': 'Fizzy', 'LEMONADE#1': 'Fizzy' })
   })
 
-  it('is for this receipt alone when the same words are two things: two prices, or two new names', () => {
-    expect(every([item('Crackers#1', 'Crackers', 120), item('Crackers#2', 'Crackers', 250)], { 'Crackers#1': 'Rye crackers' })).toEqual([])
-    expect(every([item('Crackers#1', 'Crackers', 120), item('Crackers#2', 'Crackers', 120)], { 'Crackers#1': 'Rye crackers', 'Crackers#2': 'Prawn crackers' })).toEqual([])
-  })
-
-  it('leaves an item you added, or named on this receipt alone, to this receipt', () => {
-    expect(every([item('added#1', 'Eggs', 120), item('Bre4d#1', 'Bread', 100, { readAs: 'Bre4d' })], { 'added#1': 'Duck eggs', 'Bre4d#1': 'Rye bread' })).toEqual([])
+  it('stays with its own line when lines alike are given two names', () => {
+    const lines = [item('Crackers#1', 'Crackers', 120), item('Crackers#2', 'Crackers', 120), item('Crackers#3', 'Crackers', 120)]
+    const typed = { 'Crackers#1': 'Rye crackers', 'Crackers#2': 'Prawn crackers' }
+    expect(names(lines, typed)).toEqual(typed)
   })
 })
 
@@ -440,6 +437,16 @@ describe('nameAlike: naming the ones you ticked', () => {
       expect(await shown()).toEqual(['Rye crackers', 'Crackers', 'Rye crackers'])
       for (const id of ['1', '2', '3']) await nameOnReceipt(`e${id}`, `p${id}`, 'Crackers#1', null, 'x', phone)
     }
+  })
+
+  it('takes in those named alike on their own receipts, so they are one product again', async () => {
+    for (const id of ['1', '3']) await nameOnReceipt(`e${id}`, `p${id}`, 'Crackers#1', 'Rye crackers', 'x', phone)
+    const list = printedAlike(await receipts(), 'Aldi', 'Crackers', { receiptId: 'p1', key: 'Crackers#1' })!.list
+    expect(list.map((a) => a.each)).toEqual([120, 130, 450])
+    await nameAlike('Aldi', 'Crackers', 'Rye crackers', { chosen: list.slice(0, 2), left: list.slice(2), later: true }, phone)
+    expect(await shown()).toEqual(['Rye crackers', 'Crackers', 'Rye crackers'])
+    expect((await phone.entries.get('e3'))!.photos[0]!.items).toBeUndefined()
+    expect(await products()).toEqual(['Crackers 1', 'Rye crackers 2'])
   })
 
   it('keeps an earlier name on one left out of a new one', async () => {

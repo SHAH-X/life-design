@@ -29,7 +29,7 @@ The app is a phone-only journal with a Money tab. No server, account, cloud sync
 | Shop, date, time, items, quantity, savings, total, card | EXISTING | `receipts.ts`, `aiReading.ts`; receipt number MISSING |
 | Original image kept | NEEDS IMPROVEMENT | A copy shrunk to about 300 KB at capture (owner, 2026-11-23: keep the shrunk copy) |
 | Review before it counts | EXISTING (v0.53.0) | Items that don't add up to the total are held back until approved (`held`, `approveReceipt`) |
-| Edit a receipt's figures | EXISTING (v0.54.0) | `CorrectReceipt.tsx`: shop, day, total, items' name, price and quantity, take off, add (a new name goes to every receipt from that shop, v0.61.0); the reading is never changed; "Back to as read" |
+| Edit a receipt's figures | EXISTING (v0.54.0) | `CorrectReceipt.tsx`: shop, day, total, items' name, price and quantity, take off, add (a new name goes to the lines alike on that receipt, v0.64.0; Rename does the shop's others); the reading is never changed; "Back to as read" |
 | Duplicate receipts | EXISTING | `sameReceipt` |
 | Reconcile total with items | EXISTING | `adds` |
 | Link to a bank payment | EXISTING | `matchReceiptPayment`, `linkReceipts` |

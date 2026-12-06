@@ -280,14 +280,15 @@ export interface PrintedAlike {
 const APART = 1.5
 
 /** The items a shop printed by this name, a chain's names as one. Not one you added, nor one named on its own receipt, which a name
- *  for every time leaves alone, unless it is `mine` (the one being named: its receipt and key). Null for none. */
+ *  for every time leaves alone, unless it is `mine` (the one being named: its receipt and key) or has the same name as it. Null for none. */
 export function printedAlike(receipts: readonly KnownReceipt[], shop: string, printed: string, mine?: { receiptId: string; key: string }): PrintedAlike | null {
   const key = rememberedKey(shop, printed)
+  const named = mine && receipts.find((r) => r.id === mine.receiptId)?.items.find((item) => item.key === mine.key && item.readAs)
   const found = receipts.flatMap((r) =>
     r.items
       .filter((item) => item.price > 0 && !isAddedKey(item.key ?? '') && rememberedKey(r.shop, item.readAs ?? item.name) === key)
-      .filter((item) => !item.readAs || (mine?.receiptId === r.id && mine.key === item.key))
-      .map((item): AlikeItem => ({ entryId: r.entryId, receiptId: r.id, key: item.key ?? '', date: r.date, each: Math.round(item.price / Math.max(1, item.quantity)), shown: itemShown(item), read: item.plain || item.name, yours: Boolean(item.yours), own: Boolean(item.readAs) })),
+      .filter((item) => !item.readAs || (named && itemKey(item.name) === itemKey(named.name)))
+      .map((item): AlikeItem => ({ entryId: r.entryId, receiptId: r.id, key: item.key ?? '', date: r.date, each: Math.round(item.price / Math.max(1, item.quantity)), shown: itemShown(item), read: item.readAs || item.plain || item.name, yours: Boolean(item.yours), own: Boolean(item.readAs) })),
   )
   if (!found.length) return null
   const byPrice = [...found].sort((a, b) => a.each - b.each || a.date.localeCompare(b.date))
@@ -296,20 +297,20 @@ export function printedAlike(receipts: readonly KnownReceipt[], shop: string, pr
   return { list: byPrice, items: found.length, receipts: new Set(found.map((f) => f.receiptId)).size, low: { each: low.each, date: low.date }, high: { each: high.each, date: high.date }, apart: twoOnOne || high.each >= low.each * APART }
 }
 
-/** The new names, of those typed in "Correct this receipt", that are for every time the shop prints the item (v0.61.0, owner
- *  2026-12-06: one of three alike was renamed and the others weren't), by the name printed. Not one named on its own receipt already
- *  or added by you; nor a name the receipt shows at two prices (two things printed alike), or that you gave two new names. */
-export function namesForEvery(items: readonly ReceiptItem[], typed: ReadonlyMap<string, string>): Map<string, string> {
-  const every = new Map<string, string>()
+/** The names typed in "Correct this receipt", by item key, with the lines alike following (owner, 2026-12-06: one of three alike was
+ *  renamed and the others weren't): the same printed name at the same price each, on this receipt alone (v0.64.0: other receipts may
+ *  hold something else printed alike, so they're Rename's, which lists them). Given two new names, the rest keep theirs. */
+export function namesOnReceipt(items: readonly ReceiptItem[], typed: ReadonlyMap<string, string>): Map<string, string> {
+  const names = new Map(typed)
+  const each = (item: ReceiptItem) => item.price / Math.max(1, item.quantity)
   for (const item of items) {
     const name = typed.get(item.key ?? '')
-    if (!name || item.readAs || isAddedKey(item.key ?? '')) continue
-    const alike = items.filter((other) => itemKey(other.name) === itemKey(item.name) && !other.readAs && other.price > 0)
-    const onePrice = new Set(alike.map((other) => other.price / Math.max(1, other.quantity))).size <= 1
-    const oneName = new Set(alike.flatMap((other) => typed.get(other.key ?? '') ?? [])).size === 1
-    if (onePrice && oneName) every.set(item.name, name)
+    if (!name || item.price <= 0) continue
+    const alike = items.filter((other) => other.key && !isAddedKey(other.key) && itemKey(other.name) === itemKey(item.name) && each(other) === each(item))
+    if (new Set(alike.flatMap((other) => typed.get(other.key!) ?? [])).size > 1) continue
+    for (const other of alike) names.set(other.key!, name)
   }
-  return every
+  return names
 }
 
 /** What a receipt shows, for noting what a correction changed (step 2). */

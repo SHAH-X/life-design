@@ -239,6 +239,7 @@ export async function nameAlike(shop: string, printed: string, name: string, giv
       for (const item of given.left) {
         const stays = item.shown === name ? item.read : item.shown
         if (given.later || (item.yours && stays === item.shown)) await own(item, stays)
+        else if (item.own && stays !== item.shown) await own(item, null)
       }
     }),
   )
