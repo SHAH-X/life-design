@@ -240,6 +240,37 @@ function withChanges(items: readonly ReceiptItem[], changes: readonly ItemChange
   })
 }
 
+/** What naming an item for every time a shop prints it would rename (v0.62.0, owner 2026-12-06: a name alone is matched, never a
+ *  price, so it says what it takes in first). */
+export interface PrintedAlike {
+  items: number
+  receipts: number
+  /** The least and the most one cost, in minor units, with the day. */
+  low: { each: number; date: string }
+  high: { each: number; date: string }
+  /** May be two products printed alike: one receipt shows two prices, or the dearest cost half as much again as the cheapest. */
+  apart: boolean
+}
+
+const APART = 1.5
+
+/** The items a shop printed by this name, a chain's names as one. Not one you added, nor one named on its own receipt, which a name
+ *  for every time leaves alone, unless it is `mine` (the one being named: its receipt and key). Null for none. */
+export function printedAlike(receipts: readonly KnownReceipt[], shop: string, printed: string, mine?: { receiptId: string; key: string }): PrintedAlike | null {
+  const key = rememberedKey(shop, printed)
+  const found = receipts.flatMap((r) =>
+    r.items
+      .filter((item) => item.price > 0 && !isAddedKey(item.key ?? '') && rememberedKey(r.shop, item.readAs ?? item.name) === key)
+      .filter((item) => !item.readAs || (mine?.receiptId === r.id && mine.key === item.key))
+      .map((item) => ({ id: r.id, date: r.date, each: Math.round(item.price / Math.max(1, item.quantity)) })),
+  )
+  if (!found.length) return null
+  const byPrice = [...found].sort((a, b) => a.each - b.each || a.date.localeCompare(b.date))
+  const [low, high] = [byPrice[0]!, byPrice.at(-1)!]
+  const twoOnOne = found.some((a) => found.some((b) => a.id === b.id && a.each !== b.each))
+  return { items: found.length, receipts: new Set(found.map((f) => f.id)).size, low: { each: low.each, date: low.date }, high: { each: high.each, date: high.date }, apart: twoOnOne || high.each >= low.each * APART }
+}
+
 /** The new names, of those typed in "Correct this receipt", that are for every time the shop prints the item (v0.61.0, owner
  *  2026-12-06: one of three alike was renamed and the others weren't), by the name printed. Not one named on its own receipt already
  *  or added by you; nor a name the receipt shows at two prices (two things printed alike), or that you gave two new names. */

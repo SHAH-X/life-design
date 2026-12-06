@@ -2,7 +2,7 @@ import { useId, useState } from 'react'
 import { correctReceipt, type ItemEdit, nameItem, resetCorrection } from '../../db/receiptItems'
 import type { ReceiptFix } from '../../db/types'
 import { itemShown } from '../../domain/receipts'
-import { isAddedKey, type KnownReceipt, namesForEvery, receiptChanges, type ReceiptSnapshot } from '../../domain/shopping'
+import { isAddedKey, type KnownReceipt, namesForEvery, printedAlike, receiptChanges, type ReceiptSnapshot } from '../../domain/shopping'
 import { amountField, money, parseMoney } from '../../lib/money'
 import { Dialog } from '../../ui/Dialog'
 
@@ -24,7 +24,7 @@ interface Row {
 /** An item you added earlier is kept as an added one, whatever number it is now. */
 const isAdded = (key: string | null) => key === null || isAddedKey(key)
 
-export function CorrectReceipt({ receipt, onClose }: { receipt: KnownReceipt; onClose: () => void }) {
+export function CorrectReceipt({ receipt, all, onClose }: { receipt: KnownReceipt; all: readonly KnownReceipt[]; onClose: () => void }) {
   const id = useId()
   const [shop, setShop] = useState(receipt.shop)
   const [date, setDate] = useState(receipt.date)
@@ -71,7 +71,8 @@ export function CorrectReceipt({ receipt, onClose }: { receipt: KnownReceipt; on
     }
     const original = new Map(receipt.items.map((item) => [item.key ?? '', item]))
     const typed = new Map(rows.flatMap((row) => (row.key && !row.removed && original.has(row.key) && row.name.trim() !== itemShown(original.get(row.key)!) ? [[row.key, row.name.trim()] as const] : [])))
-    const every = after.shop ? namesForEvery(receipt.items, typed) : new Map<string, string>()
+    // Not for every time when the shop's prices for it, on any receipt, look like two products (v0.62.0).
+    const every = new Map(after.shop ? [...namesForEvery(receipt.items, typed)].filter(([printed]) => !printedAlike(all, after.shop, printed)?.apart) : [])
     const items: ItemEdit[] = []
     for (const row of rows) {
       if (isAdded(row.key)) continue
@@ -163,7 +164,7 @@ export function CorrectReceipt({ receipt, onClose }: { receipt: KnownReceipt; on
           Back to as read
         </button>
       ) : null}
-      <p className="muted small">What was read stays as it was. Each change is noted. A new name is used every time the shop prints that item.</p>
+      <p className="muted small">What was read stays as it was. Each change is noted. A new name is used every time the shop prints that item, unless its prices look like two products.</p>
     </Dialog>
   )
 }

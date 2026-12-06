@@ -341,6 +341,8 @@ test('an item is renamed for every receipt at its shop, or on one receipt alone,
   await page.getByRole('dialog', { name: 'Pasta' }).getByRole('button', { name: 'Rename', exact: true }).click()
   await expect(sheet).toContainText('The receipt says “Pasta”.')
   await expect(sheet.getByRole('radio', { name: /^Every time/ })).toBeChecked()
+  await expect(sheet).toContainText('2 items on 2 receipts, £0.80 each, and later ones')
+  await expect(sheet).not.toContainText('two products')
   await sheet.getByRole('textbox').fill('Wholewheat penne, 500g')
   await sheet.getByRole('button', { name: 'Save' }).click()
   await expect(page.getByRole('dialog', { name: 'Wholewheat penne, 500g' })).toBeVisible()
@@ -391,6 +393,34 @@ test('Correct this receipt: a new name goes to the same item on this receipt and
   await sheet.getByRole('button', { name: 'Save' }).click()
   await page.getByRole('dialog', { name: 'Cola - 330ml x 6' }).getByRole('button', { name: 'Close', exact: true }).click()
   await expect(receipt.getByRole('button', { name: /Cola - 330ml x 6/ })).toHaveCount(2)
+})
+
+// Owner, 2026-12-06: a name is matched, never a price, so prices that look like two products are said before it's saved.
+test('Rename warns when a name would take in two products, and Correct this receipt then renames only its own line', async ({ page }, testInfo) => {
+  const [one, two] = [receiptEntry('as1', '2026-10-05', reading('Asda', '2026-10-05', [['Crackers', 120]])), receiptEntry('as2', '2026-10-06', reading('Asda', '2026-10-06', [['Crackers', 450]]))]
+  await restoreBackup(page, testInfo.outputPath('receipts.json'), backupWith({ entries: [...ENTRIES, one, two] }, SATURDAY))
+  await page.goto('./#/money')
+  await page.getByRole('button', { name: 'Receipts', exact: true }).click()
+  await line(page, /^Asda/).click()
+  const receipt = page.getByRole('dialog', { name: 'Asda' })
+  const shop = page.getByRole('region', { name: 'Shops' })
+
+  await shop.getByRole('button', { name: /5 Oct/ }).last().click()
+  await receipt.getByRole('button', { name: /Crackers/ }).click()
+  await page.getByRole('button', { name: 'Rename', exact: true }).click()
+  const sheet = page.getByRole('dialog', { name: 'Rename item' })
+  await expect(sheet).toContainText('2 items on 2 receipts, £1.20 to £4.50 each, and later ones')
+  await expect(sheet).toContainText('these may be two products. If so, choose “Only this receipt”.')
+  await sheet.getByRole('button', { name: 'Close', exact: true }).click()
+  await page.getByRole('dialog', { name: 'Crackers' }).getByRole('button', { name: 'Close', exact: true }).click()
+
+  await receipt.getByRole('button', { name: 'Correct this receipt' }).click()
+  await page.getByLabel('Name of item 1').fill('Rye crackers')
+  await page.getByRole('button', { name: 'Save' }).click()
+  await expect(receipt.getByRole('button', { name: /Rye crackers/ })).toBeVisible()
+  await receipt.getByRole('button', { name: 'Close', exact: true }).click()
+  await shop.getByRole('button', { name: /6 Oct/ }).last().click()
+  await expect(receipt.getByRole('button', { name: /^Crackers/ })).toBeVisible()
 })
 
 // Audit 2026-11-23 (high): the form's running line added shelf prices and ignored an offer, so a receipt that added up said "over", and a correction

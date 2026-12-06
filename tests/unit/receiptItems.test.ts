@@ -4,7 +4,7 @@ import { type LifeDesignDB, openDb } from '../../src/db/db'
 import { createBackup } from '../../src/db/backup'
 import { approveReceipt, changeItem, correctReceipt, fileItem, ITEM_FOR_SETTING, ITEM_KINDS_SETTING, rememberItemKind } from '../../src/db/receiptItems'
 import { productViews } from '../../src/domain/products'
-import { ITEM_NAMES_SETTING, namesForEvery, receiptChanges, receiptsAndCopies, rememberedKey, rememberedKindsOf, rememberedNamesOf, spentOn } from '../../src/domain/shopping'
+import { type KnownReceipt, ITEM_NAMES_SETTING, namesForEvery, printedAlike, receiptChanges, receiptsAndCopies, rememberedKey, rememberedKindsOf, rememberedNamesOf, spentOn } from '../../src/domain/shopping'
 import type { Entry } from '../../src/db/types'
 import { nameItem, nameOnReceipt, resetCorrection } from '../../src/db/receiptItems'
 import { itemShown } from '../../src/domain/receipts'
@@ -368,5 +368,30 @@ describe('namesForEvery: a name typed in "Correct this receipt"', () => {
 
   it('leaves an item you added, or named on this receipt alone, to this receipt', () => {
     expect(every([item('added#1', 'Eggs', 120), item('Bre4d#1', 'Bread', 100, { readAs: 'Bre4d' })], { 'added#1': 'Duck eggs', 'Bre4d#1': 'Rye bread' })).toEqual([])
+  })
+})
+
+// Owner, 2026-12-06: a name for every time is matched by the name alone, so what it takes in is said first.
+describe('printedAlike: what a name for every time would rename', () => {
+  type Line = [name: string, price: number, more?: object]
+  const receipt = (id: string, shop: string, date: string, lines: Line[]) =>
+    ({ id, entryId: `e-${id}`, shop, date, currency: '£', total: null, adds: true, items: lines.map(([name, price, more], i) => ({ key: `${name}#${i + 1}`, name, price, quantity: 1, ...more })) }) as unknown as KnownReceipt
+
+  it('counts the shop’s items of that name at one’s price, other shops left out, and a small rise is one product', () => {
+    const all = [receipt('1', 'Asda', '2026-10-01', [['Lemonade', 300], ['Lemonade', 600, { quantity: 2 }]]), receipt('2', 'ASDA', '2026-10-09', [['LEMONADE', 330]]), receipt('3', 'Aldi', '2026-10-10', [['Lemonade', 900]])]
+    expect(printedAlike(all, 'Asda', 'Lemonade')).toEqual({ items: 3, receipts: 2, low: { each: 300, date: '2026-10-01' }, high: { each: 330, date: '2026-10-09' }, apart: false })
+    expect(printedAlike(all, 'Asda', 'Cola')).toBeNull()
+  })
+
+  it('says they may be two products: two prices on one receipt, or prices far apart', () => {
+    expect(printedAlike([receipt('1', 'Asda', '2026-10-01', [['Crackers', 120], ['Crackers', 130]])], 'Asda', 'Crackers')?.apart).toBe(true)
+    const far = (price: number) => printedAlike([receipt('1', 'Asda', '2026-10-01', [['Crackers', 100]]), receipt('2', 'Asda', '2026-10-02', [['Crackers', price]])], 'Asda', 'Crackers')?.apart
+    expect([far(149), far(150)]).toEqual([false, true])
+  })
+
+  it('leaves out an item you added or named on its own receipt, but not the one being named', () => {
+    const all = [receipt('1', 'Asda', '2026-10-01', [['Crackers', 120], ['Prawn crackers', 400, { readAs: 'Crackers', key: 'Crackers#2' }], ['Crackers', 900, { key: 'added#1' }]])]
+    expect(printedAlike(all, 'Asda', 'Crackers')).toMatchObject({ items: 1, apart: false })
+    expect(printedAlike(all, 'Asda', 'Crackers', { receiptId: '1', key: 'Crackers#2' })).toMatchObject({ items: 2, apart: true })
   })
 })

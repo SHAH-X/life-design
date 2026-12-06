@@ -442,6 +442,7 @@ export function MoneyScreen({ sub, legacyView }: { sub: string | null; legacyVie
             names={forNames}
             suggestions={forSuggestions}
             marks={marks}
+            all={[...receipts, ...held]}
             paidWith={openReceipt.refund ? undefined : paidWith(openReceipt)}
             onApprove={(approve) => approveReceipt(openReceipt.entryId, openReceipt.id, approve ? approvalOf(openReceipt) : null)}
             onOpenEntry={() => {

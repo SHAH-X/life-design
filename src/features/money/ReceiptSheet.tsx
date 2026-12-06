@@ -4,7 +4,7 @@ import { db } from '../../db/db'
 import { changeItem, fileItem, ITEM_KINDS_SETTING, nameItem, nameOnReceipt, rememberItemKind } from '../../db/receiptItems'
 import { nameCard } from '../../db/statements'
 import { type CardPaid, ITEM_KINDS, itemShown, paidFor, type ReceiptItem } from '../../domain/receipts'
-import { givenBack, isAddedKey, itemKeys, type KnownReceipt, money, namesOf, offerWords, paid, rememberedKey, rememberedKindsOf, returnedOn, spentOn } from '../../domain/shopping'
+import { givenBack, isAddedKey, itemKeys, type KnownReceipt, money, namesOf, offerWords, paid, printedAlike, rememberedKey, rememberedKindsOf, returnedOn, spentOn } from '../../domain/shopping'
 import type { ItemMarks } from '../../domain/worthBuying'
 import { dayMonth, dayMonthLong } from '../../lib/dates'
 import { Dialog } from '../../ui/Dialog'
@@ -46,16 +46,16 @@ export interface PaidWith {
 const cardWords = (card: CardPaid) => `${card.scheme ?? 'Card'} ending ${card.last4}`
 
 /** A receipt's items and what it came to; "Open the entry" for its photo and journal. */
-export function ReceiptSheet(props: { receipt: KnownReceipt; names: string[]; suggestions: string[]; marks: ItemMarks; paidWith?: PaidWith; onApprove: (approve: boolean) => Promise<void>; onOpenEntry: () => void; onClose: () => void }) {
-  const { receipt, names, suggestions, marks, paidWith, onApprove, onOpenEntry, onClose } = props
+export function ReceiptSheet(props: { receipt: KnownReceipt; /** Every receipt, for what a new name would take in. */ all: readonly KnownReceipt[]; names: string[]; suggestions: string[]; marks: ItemMarks; paidWith?: PaidWith; onApprove: (approve: boolean) => Promise<void>; onOpenEntry: () => void; onClose: () => void }) {
+  const { receipt, all, names, suggestions, marks, paidWith, onApprove, onOpenEntry, onClose } = props
   const [chosen, setChosen] = useState<number | null>(null)
   const [choosingCard, setChoosingCard] = useState(false)
   const [correcting, setCorrecting] = useState(false)
   const keys = itemKeys(receipt.items).map((key, i) => receipt.items[i]!.key ?? key)
   const item = chosen === null ? undefined : receipt.items[chosen]
-  if (item && chosen !== null) return <ItemSheet receipt={receipt} item={item} itemKey={keys[chosen]!} names={names} suggestions={suggestions} marks={marks} onClose={() => setChosen(null)} />
+  if (item && chosen !== null) return <ItemSheet receipt={receipt} all={all} item={item} itemKey={keys[chosen]!} names={names} suggestions={suggestions} marks={marks} onClose={() => setChosen(null)} />
   if (choosingCard && paidWith?.card) return <CardSheet card={paidWith.card} said={paidWith.said} accounts={paidWith.accounts} paymentAccount={paidWith.paymentAccount} onClose={() => setChoosingCard(false)} />
-  if (correcting) return <CorrectReceipt receipt={receipt} onClose={() => setCorrecting(false)} />
+  if (correcting) return <CorrectReceipt receipt={receipt} all={all} onClose={() => setCorrecting(false)} />
   const returned = returnedOn(receipt)
   const offers = receipt.items.reduce((s, it) => s + (it.saving ?? (it.price < 0 ? -it.price : 0)), 0)
   const footer = (
@@ -280,8 +280,8 @@ function ItemText({ item, currency }: { item: ReceiptItem; currency: string }) {
 
 /** One item: whether you returned it, and what kind it is. Each tap is kept, and goes back to the receipt. A kind you
  *  choose is kept for this item at this shop, on every receipt (v0.20.37); where no shop was read, for this receipt only. */
-function ItemSheet(props: { receipt: KnownReceipt; item: ReceiptItem; itemKey: string; names: string[]; suggestions: string[]; marks: ItemMarks; onClose: () => void }) {
-  const { receipt, item, itemKey, names, suggestions, marks, onClose } = props
+function ItemSheet(props: { receipt: KnownReceipt; all: readonly KnownReceipt[]; item: ReceiptItem; itemKey: string; names: string[]; suggestions: string[]; marks: ItemMarks; onClose: () => void }) {
+  const { receipt, all, item, itemKey, names, suggestions, marks, onClose } = props
   const name = useId()
   const [choosingWho, setChoosingWho] = useState(false)
   const [marking, setMarking] = useState(false)
@@ -365,17 +365,19 @@ function ItemSheet(props: { receipt: KnownReceipt; item: ReceiptItem; itemKey: s
       </Dialog>
       {choosingWho ? <ForSheet current={item.forWho ?? ''} names={names} suggestions={suggestions} onFile={fileUnder} onClose={() => setChoosingWho(false)} /> : null}
       {marking ? <MarkSheet target={{ key: markKey, shop, name: itemShown(item) }} marks={marks} onClose={() => setMarking(false)} /> : null}
-      {naming ? <NameSheet receipt={receipt} item={item} itemKey={itemKey} onClose={() => setNaming(false)} /> : null}
+      {naming ? <NameSheet receipt={receipt} all={all} item={item} itemKey={itemKey} onClose={() => setNaming(false)} /> : null}
     </>
   )
 }
 
 /** What you call an item (v0.61.0): every time this shop prints it, or on this receipt alone, as a shop may print one word for two
  *  things. An item you added, or one with no shop read, is named on its receipt alone. */
-function NameSheet({ receipt, item, itemKey, onClose }: { receipt: KnownReceipt; item: ReceiptItem; itemKey: string; onClose: () => void }) {
+function NameSheet({ receipt, all, item, itemKey, onClose }: { receipt: KnownReceipt; all: readonly KnownReceipt[]; item: ReceiptItem; itemKey: string; onClose: () => void }) {
   const shop = receipt.shop.trim()
   const printed = item.readAs ?? item.name
   const everywhere = Boolean(shop) && !isAddedKey(itemKey)
+  const alike = everywhere ? printedAlike(all, shop, printed, { receiptId: receipt.id, key: itemKey }) : null
+  const price = (pence: number) => money(pence, receipt.currency)
   const was = itemShown(item)
   const [name, setName] = useState(was)
   const [every, setEvery] = useState(everywhere && !item.readAs)
@@ -424,7 +426,7 @@ function NameSheet({ receipt, item, itemKey, onClose }: { receipt: KnownReceipt;
             <input type="radio" name={`${id}-scope`} value="every" checked={every} onChange={() => setEvery(true)} />
             <span className="purpose-text">
               <span className="purpose-label">Every time {shop} prints this</span>
-              <span className="muted small">Earlier and later receipts too</span>
+              <span className="muted small">{alike && alike.items > 1 ? `${alike.items} items on ${alike.receipts} ${alike.receipts === 1 ? 'receipt' : 'receipts'}, ${alike.low.each === alike.high.each ? price(alike.low.each) : `${price(alike.low.each)} to ${price(alike.high.each)}`} each, and later ones` : 'Only this one so far, and later ones'}</span>
             </span>
           </label>
           <label className="purpose-option">
@@ -435,6 +437,12 @@ function NameSheet({ receipt, item, itemKey, onClose }: { receipt: KnownReceipt;
             </span>
           </label>
         </div>
+      ) : null}
+      {/* A name is matched, never a price (v0.62.0): said before it's saved when the prices look like two products. */}
+      {alike?.apart ? (
+        <p>
+          {price(alike.low.each)} on {dayMonth(alike.low.date)} and {price(alike.high.each)} on {dayMonth(alike.high.date)}: these may be two products. If so, choose “Only this receipt”.
+        </p>
       ) : null}
     </Dialog>
   )
