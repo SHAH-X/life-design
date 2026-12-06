@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { type LifeDesignDB, openDb } from '../../src/db/db'
 import { createBackup } from '../../src/db/backup'
 import { approveReceipt, changeItem, correctReceipt, fileItem, ITEM_FOR_SETTING, ITEM_KINDS_SETTING, rememberItemKind } from '../../src/db/receiptItems'
-import { receiptChanges, receiptsAndCopies, rememberedKey, rememberedKindsOf, rememberedNamesOf } from '../../src/domain/shopping'
+import { receiptChanges, receiptsAndCopies, rememberedKey, rememberedKindsOf, rememberedNamesOf, spentOn } from '../../src/domain/shopping'
 import type { Entry } from '../../src/db/types'
 import { resetCorrection } from '../../src/db/receiptItems'
 import { areaEntry } from '../fixtures/areas'
@@ -240,5 +240,52 @@ describe('a kind and who it was for, on an item you renamed or added', () => {
     await rememberItemKind('ALDI', 'Eggs', 'Dairy and eggs', phone)
     await fileItem('ALDI', 'Eggs', 'Sam', phone)
     expect((await shown()).at(-1)).toEqual(['Eggs', 'Dairy and eggs', 'Sam'])
+  })
+})
+
+// Found 2026-12-06, since v0.54.0: "I returned it" on an item you had added was kept and never looked at, so it still counted as spent.
+describe('an item you added, returned', () => {
+  let phone: LifeDesignDB
+  const EGGS = { name: 'Eggs', price: 120, quantity: 1 }
+  const MILK = { name: 'Milk', price: 80, quantity: 1 }
+  beforeEach(async () => {
+    phone = openDb(`phone-${crypto.randomUUID()}`)
+    await phone.entries.put({ ...areaEntry({ id: 'e1', text: '', expect: [] }, '2026-10-20'), photos: [{ id: 'p1', text: 'ALDI\nBread 1.20\nMilk 0.90\nTOTAL 2.10' }] })
+    await correctReceipt('e1', 'p1', { fix: { total: 410 }, items: [], extra: [MILK, EGGS] }, ['x'], phone)
+  })
+  afterEach(async () => {
+    await phone.delete()
+  })
+  const receipt = async () => receiptsAndCopies(await phone.entries.toArray()).receipts[0]!
+  const returned = async () => (await receipt()).items.filter((i) => i.returned).map((i) => [i.name, i.price])
+
+  it('no longer counts as spent, and counts again when taken back', async () => {
+    await changeItem('e1', 'p1', 'added#2', { returned: true }, phone)
+    expect([await returned(), spentOn(await receipt())]).toEqual([[['Eggs', 120]], 290])
+    await changeItem('e1', 'p1', 'added#2', { returned: false }, phone)
+    expect(spentOn(await receipt())).toBe(410)
+  })
+
+  it('is told apart from an item that was read with the same name', async () => {
+    await changeItem('e1', 'p1', 'Milk#1', { returned: true }, phone)
+    expect(await returned()).toEqual([['Milk', 90]])
+    await changeItem('e1', 'p1', 'Milk#1', { returned: false }, phone)
+    await changeItem('e1', 'p1', 'added#1', { returned: true }, phone)
+    expect(await returned()).toEqual([['Milk', 80]])
+  })
+
+  it('stays with its item when another you added is taken off, and goes with it when it is', async () => {
+    await changeItem('e1', 'p1', 'added#2', { returned: true }, phone)
+    await correctReceipt('e1', 'p1', { fix: { total: 330 }, items: [], extra: [{ ...EGGS, from: 'added#2' }] }, ['x'], phone)
+    expect(await returned()).toEqual([['Eggs', 120]])
+    expect((await phone.entries.get('e1'))!.photos[0]!.extra).toEqual([EGGS])
+    await correctReceipt('e1', 'p1', { fix: { total: 290 }, items: [], extra: [MILK] }, ['x'], phone)
+    expect(await returned()).toEqual([])
+  })
+
+  it('leaves nothing behind when the receipt goes back to as read', async () => {
+    await changeItem('e1', 'p1', 'added#2', { returned: true }, phone)
+    await resetCorrection('e1', 'p1', ['Back to as read'], phone)
+    expect((await phone.entries.get('e1'))!.photos[0]!.items).toBeUndefined()
   })
 })

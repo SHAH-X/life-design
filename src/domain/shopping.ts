@@ -48,7 +48,8 @@ function receiptOf(photo: PhotoRef, remembered: Remembered, itemFor: NamesFiled)
   const read: Receipt = { ...reading, shop: fix?.shop?.trim() || reading.shop, date: fix?.date ?? reading.date, total: fix?.total !== undefined ? fix.total : reading.total }
   const keys = itemKeys(reading.items)
   const gone = new Set((photo.items ?? []).filter((c) => c.removed).map((c) => c.key))
-  const added = withRemembered((photo.extra ?? []).map((e, i) => ({ name: e.name, price: e.price, quantity: e.quantity, key: `added#${i + 1}` })), [], read.shop, remembered, itemFor)
+  const extras = (photo.extra ?? []).map((e, i) => ({ name: e.name, price: e.price, quantity: e.quantity, key: addedKey(i) }))
+  const added = withChanges(withRemembered(extras, [], read.shop, remembered, itemFor), photo.items ?? [])
   const edited = withChanges(withRemembered(reading.items, photo.items ?? [], read.shop, remembered, itemFor), photo.items ?? []).map((item, i) => ({ ...item, key: keys[i]! }))
   const text = photo.ai?.text || photo.text || ''
   if (corrected) read.edited = true
@@ -193,6 +194,10 @@ export function rememberedNamesOf(value: unknown): NamesFiled {
   return Object.fromEntries(Object.entries(value).filter((entry): entry is [string, string] => typeof entry[1] === 'string' && entry[1].trim() !== ''))
 }
 
+/** The key for your changes of an item you added, by its place among them. */
+export const addedKey = (i: number) => `added#${i + 1}`
+export const isAddedKey = (key: string) => /^added#\d+$/.test(key)
+
 /** The names an item's choices may be kept under, the one to use first: yours when you corrected it, then the one read. */
 export const namesOf = (item: Pick<ReceiptItem, 'name' | 'readAs'>): string[] => (item.readAs ? [item.name, item.readAs] : [item.name])
 
@@ -216,7 +221,8 @@ function withRemembered(items: readonly ReceiptItem[], changes: readonly ItemCha
 function withChanges(items: readonly ReceiptItem[], changes: readonly ItemChange[]): ReceiptItem[] {
   const keys = itemKeys(items)
   return items.map((item, i) => {
-    const change = changes.find((c) => c.key === keys[i])
+    // An item you added has a key of its own; by its name it would take a read item's changes.
+    const change = changes.find((c) => c.key === (item.key ?? keys[i]))
     if (!change) return item
     return {
       ...item,

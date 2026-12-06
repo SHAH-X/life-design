@@ -1,5 +1,5 @@
 import type { ItemKind } from '../domain/receipts'
-import { rememberedKey, rememberedKindsOf, rememberedNamesOf } from '../domain/shopping'
+import { addedKey, isAddedKey, rememberedKey, rememberedKindsOf, rememberedNamesOf } from '../domain/shopping'
 import { ITEM_MARKS_SETTING, type ItemMark, marksOf, type MarkTarget } from '../domain/worthBuying'
 import { db as defaultDb, type LifeDesignDB } from './db'
 import { changeSetting } from './repo'
@@ -73,11 +73,11 @@ export interface ItemEdit {
 
 /** What you corrected on a receipt (step 2, 2026-11-23): its shop, day and total (merged with earlier ones), the items you
  *  changed (merged by key, beside the kind and return already chosen), and the items you added (all of them: this replaces
- *  the list). */
+ *  the list; `from` is the key one had before, so its return follows it to its new place). */
 export interface Correction {
   fix?: ReceiptFix
   items: ItemEdit[]
-  extra: ExtraItem[]
+  extra: (ExtraItem & { from?: string })[]
 }
 
 const dropEmpty = <T extends object>(value: T): T | undefined => (Object.values(value).some((v) => v !== undefined) ? value : undefined)
@@ -93,7 +93,11 @@ export async function correctReceipt(entryId: string, photoId: string, correctio
         if (p.id !== photoId) return p
         const { fix: oldFix, extra: _extra, items: oldItems, ...rest } = p
         const fix = dropEmpty({ ...oldFix, ...correction.fix })
-        const items = [...(oldItems ?? [])]
+        const extra = correction.extra.map(({ from: _from, ...item }): ExtraItem => item)
+        const items = [
+          ...(oldItems ?? []).filter((c) => !isAddedKey(c.key)),
+          ...correction.extra.flatMap(({ from }, i) => (oldItems ?? []).filter((c) => from && c.key === from).map((c) => ({ ...c, key: addedKey(i) }))),
+        ]
         for (const edit of correction.items) {
           const at = items.findIndex((c) => c.key === edit.key)
           const { removed: _removed, ...was } = at >= 0 ? items[at]! : ({ key: edit.key } as ItemChange)
@@ -108,7 +112,7 @@ export async function correctReceipt(entryId: string, photoId: string, correctio
           else items.push(next)
         }
         const kept = items.filter((c) => Object.keys(c).length > 1)
-        return { ...rest, ...(fix ? { fix } : {}), ...(correction.extra.length ? { extra: correction.extra } : {}), ...(kept.length ? { items: kept } : {}) }
+        return { ...rest, ...(fix ? { fix } : {}), ...(extra.length ? { extra } : {}), ...(kept.length ? { items: kept } : {}) }
       })
       await database.entries.update(entryId, { photos, updatedAt: Date.now() })
       await note(database, 'receipt-corrected', entryId, photoId, changes)
@@ -125,7 +129,7 @@ export async function resetCorrection(entryId: string, photoId: string, changes:
       const photos = entry.photos.map((p) => {
         if (p.id !== photoId) return p
         const { fix: _fix, extra: _extra, items: oldItems, ...rest } = p
-        const items = (oldItems ?? []).map(({ name: _n, price: _p, quantity: _q, removed: _r, ...keep }) => keep).filter((c) => Object.keys(c).length > 1)
+        const items = (oldItems ?? []).filter((c) => !isAddedKey(c.key)).map(({ name: _n, price: _p, quantity: _q, removed: _r, ...keep }) => keep).filter((c) => Object.keys(c).length > 1)
         return { ...rest, ...(items.length ? { items } : {}) }
       })
       await database.entries.update(entryId, { photos, updatedAt: Date.now() })

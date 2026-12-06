@@ -1,8 +1,8 @@
 import { useId, useState } from 'react'
 import { correctReceipt, type ItemEdit, resetCorrection } from '../../db/receiptItems'
-import type { ExtraItem, ReceiptFix } from '../../db/types'
+import type { ReceiptFix } from '../../db/types'
 import { itemShown } from '../../domain/receipts'
-import { type KnownReceipt, receiptChanges, type ReceiptSnapshot } from '../../domain/shopping'
+import { isAddedKey, type KnownReceipt, receiptChanges, type ReceiptSnapshot } from '../../domain/shopping'
 import { amountField, money, parseMoney } from '../../lib/money'
 import { Dialog } from '../../ui/Dialog'
 
@@ -22,7 +22,7 @@ interface Row {
 }
 
 /** An item you added earlier is kept as an added one, whatever number it is now. */
-const isAdded = (key: string | null) => key === null || key.startsWith('added#')
+const isAdded = (key: string | null) => key === null || isAddedKey(key)
 
 export function CorrectReceipt({ receipt, onClose }: { receipt: KnownReceipt; onClose: () => void }) {
   const id = useId()
@@ -89,7 +89,7 @@ export function CorrectReceipt({ receipt, onClose }: { receipt: KnownReceipt; on
       }
       if (Object.keys(edit).length > 1) items.push(edit)
     }
-    const extra: ExtraItem[] = kept.filter(({ row }) => isAdded(row.key)).map(({ row, price, quantity }) => ({ name: row.name.trim(), price, quantity }))
+    const extra = kept.filter(({ row }) => isAdded(row.key)).map(({ row, price, quantity }) => ({ name: row.name.trim(), price, quantity, ...(row.key ? { from: row.key } : {}) }))
     await correctReceipt(receipt.entryId, receipt.id, { fix, items, extra }, changes)
     onClose()
   }
