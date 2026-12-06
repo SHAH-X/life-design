@@ -381,7 +381,7 @@ function NameSheet({ receipt, all, item, itemKey, onClose }: { receipt: KnownRec
   const was = itemShown(item)
   const [name, setName] = useState(was)
   const [every, setEvery] = useState(everywhere && !item.readAs)
-  // The ones unticked in the warning's list (v0.63.0), and whether later receipts take the name.
+  // The ones unticked in the list (v0.63.0), and whether later receipts take the name.
   const [off, setOff] = useState<ReadonlySet<string>>(new Set())
   const [later, setLater] = useState(true)
   const idOf = (a: AlikeItem) => `${a.receiptId}|${a.key}`
@@ -444,11 +444,12 @@ function NameSheet({ receipt, all, item, itemKey, onClose }: { receipt: KnownRec
           </label>
         </div>
       ) : null}
-      {/* A name is matched, never a price (v0.62.0): said before it's saved when the prices look like two products. */}
-      {alike?.apart && every ? (
+      {/* A name is matched, never a price (v0.62.0), and two products can cost the same (v0.63.1, owner 2026-12-06): every one is
+          listed to untick, and prices far apart are said as well. */}
+      {alike && alike.items > 1 && every ? (
         <>
           <p id={`${id}-alike`}>
-            {price(alike.low.each)} on {dayMonth(alike.low.date)} and {price(alike.high.each)} on {dayMonth(alike.high.date)}: these may be two products. Untick any that are something else.
+            {alike.apart ? `${price(alike.low.each)} on ${dayMonth(alike.low.date)} and ${price(alike.high.each)} on ${dayMonth(alike.high.date)}: these may be two products. ` : ''}Untick any that are something else.
           </p>
           <div role="group" aria-labelledby={`${id}-alike`} className="purpose-list">
             {list.map((a) => (

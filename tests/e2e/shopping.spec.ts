@@ -342,7 +342,10 @@ test('an item is renamed for every receipt at its shop, or on one receipt alone,
   await expect(sheet).toContainText('The receipt says “Pasta”.')
   await expect(sheet.getByRole('radio', { name: /^Every time/ })).toBeChecked()
   await expect(sheet).toContainText('2 items on 2 receipts, £0.80 each, and later ones')
+  // The same price is no proof it's the same thing (owner, 2026-12-06: cheeses in a similar price range): listed, with no warning.
   await expect(sheet).not.toContainText('two products')
+  await expect(sheet.getByRole('checkbox', { name: /^£0\.80/ })).toHaveCount(2)
+  await expect(sheet).toContainText('Untick any that are something else.')
   await sheet.getByRole('textbox').fill('Wholewheat penne, 500g')
   await sheet.getByRole('button', { name: 'Save' }).click()
   await expect(page.getByRole('dialog', { name: 'Wholewheat penne, 500g' })).toBeVisible()
@@ -424,7 +427,7 @@ test('Rename warns when a name would take in two products, and Correct this rece
 })
 
 // Owner, 2026-12-06: "I should be able to de-select the ones which I do not want from the list".
-test('Rename: one unticked in the warning’s list keeps its name', async ({ page }, testInfo) => {
+test('Rename: one unticked in the list keeps its name', async ({ page }, testInfo) => {
   const asda = ([['as1', '05', 120], ['as2', '06', 450], ['as3', '07', 130]] as const).map(([id, day, pence]) => receiptEntry(id, `2026-10-${day}`, reading('Asda', `2026-10-${day}`, [['Crackers', pence]])))
   await restoreBackup(page, testInfo.outputPath('receipts.json'), backupWith({ entries: [...ENTRIES, ...asda] }, SATURDAY))
   await page.goto('./#/money')
