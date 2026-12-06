@@ -23,12 +23,13 @@ export async function changeItem(
       if (!entry?.photos.some((p) => p.id === photoId)) return
       const photos = entry.photos.map((p) => {
         if (p.id !== photoId) return p
-        const was = p.items?.find((c) => c.key === key) ?? { key }
-        const kind = change.kind === undefined ? was.kind : (change.kind ?? undefined)
-        const returned = change.returned === undefined ? was.returned : change.returned || undefined
-        const now: ItemChange = { key, ...(kind ? { kind } : {}), ...(returned ? { returned } : {}) }
+        // Your corrections to it (its name, price, quantity) stay beside what you choose.
+        const { kind: wasKind, returned: wasReturned, ...corrected }: ItemChange = p.items?.find((c) => c.key === key) ?? { key }
+        const kind = change.kind === undefined ? wasKind : (change.kind ?? undefined)
+        const returned = change.returned === undefined ? wasReturned : change.returned || undefined
+        const now: ItemChange = { ...corrected, ...(kind ? { kind } : {}), ...(returned ? { returned } : {}) }
         const others = (p.items ?? []).filter((c) => c.key !== key)
-        const items = now.kind || now.returned ? [...others, now] : others
+        const items = Object.keys(now).length > 1 ? [...others, now] : others
         const { items: _, ...rest } = p
         return items.length ? { ...rest, items } : rest
       })

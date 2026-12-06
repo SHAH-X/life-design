@@ -289,3 +289,17 @@ describe('an item you added, returned', () => {
     expect((await phone.entries.get('e1'))!.photos[0]!.items).toBeUndefined()
   })
 })
+
+// Found 2026-12-06, since v0.54.0: choosing a kind or a return rewrote the item's changes without the corrections beside them, so a
+// price you had put right went back to the misread one.
+it('a kind or a return chosen on an item you corrected keeps the correction', async () => {
+  const phone = openDb(`phone-${crypto.randomUUID()}`)
+  await phone.entries.put({ ...areaEntry({ id: 'e1', text: '', expect: [] }, '2026-10-20'), photos: [{ id: 'p1', text: 'ALDI\nBread 1.20\nTOTAL 2.10' }] })
+  const items = async () => (await phone.entries.get('e1'))!.photos[0]!.items
+  await correctReceipt('e1', 'p1', { items: [{ key: 'Bread#1', name: 'Loaf', price: 210 }], extra: [] }, ['x'], phone)
+  await changeItem('e1', 'p1', 'Bread#1', { kind: 'Cupboard', returned: true }, phone)
+  expect(await items()).toEqual([{ key: 'Bread#1', name: 'Loaf', price: 210, kind: 'Cupboard', returned: true }])
+  await changeItem('e1', 'p1', 'Bread#1', { kind: null, returned: false }, phone)
+  expect(await items()).toEqual([{ key: 'Bread#1', name: 'Loaf', price: 210 }])
+  await phone.delete()
+})
