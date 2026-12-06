@@ -4,6 +4,7 @@ import { type DayPart, partOfDay, toDateKey } from '../lib/dates'
 import { db as defaultDb, type LifeDesignDB } from './db'
 import { guardWrite } from './saveErrors'
 import { keepsVersion } from '../domain/lifeDesign'
+import { ITEM_NAMES_SETTING, rememberedNamesOf } from '../domain/shopping'
 import { ITEM_MARKS_SETTING, marksOf } from '../domain/worthBuying'
 import {
   type AeiouNote,
@@ -447,7 +448,10 @@ export async function countChangesSince(since: number | null, database: LifeDesi
   const counted = await Promise.all(more.map((t) => (since === null ? t.count() : t.filter((r) => r.updatedAt > since).count())))
   // What you'd buy again (v0.60.0) is a setting, so each mark is counted by when you made it.
   const marks = Object.values(marksOf((await database.settings.get(ITEM_MARKS_SETTING))?.value)).filter((m) => since === null || m.at > since)
-  return [...counts, ...counted, marks.length].reduce((sum, n) => sum + n, 0)
+  // What you call items (v0.61.0) is typed by hand too: one change, whenever the list last changed.
+  const called = await database.settings.get(ITEM_NAMES_SETTING)
+  const named = called && Object.keys(rememberedNamesOf(called.value)).length > 0 && (since === null || called.updatedAt > since) ? 1 : 0
+  return [...counts, ...counted, marks.length, named].reduce((sum, n) => sum + n, 0)
 }
 
 const emptyNote = (entryId: string | null = null): AeiouNote => ({

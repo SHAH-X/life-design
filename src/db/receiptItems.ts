@@ -1,5 +1,5 @@
 import type { ItemKind } from '../domain/receipts'
-import { addedKey, isAddedKey, rememberedKey, rememberedKindsOf, rememberedNamesOf } from '../domain/shopping'
+import { addedKey, isAddedKey, ITEM_NAMES_SETTING, rememberedKey, rememberedKindsOf, rememberedNamesOf } from '../domain/shopping'
 import { ITEM_MARKS_SETTING, type ItemMark, marksOf, type MarkTarget } from '../domain/worthBuying'
 import { db as defaultDb, type LifeDesignDB } from './db'
 import { changeSetting } from './repo'
@@ -97,7 +97,7 @@ export async function correctReceipt(entryId: string, photoId: string, correctio
         const extra = correction.extra.map(({ from: _from, ...item }): ExtraItem => item)
         const items = [
           ...(oldItems ?? []).filter((c) => !isAddedKey(c.key)),
-          ...correction.extra.flatMap(({ from }, i) => (oldItems ?? []).filter((c) => from && c.key === from).map((c) => ({ ...c, key: addedKey(i) }))),
+          ...correction.extra.flatMap(({ from }, i) => (oldItems ?? []).filter((c) => from && c.key === from).map(({ name: _name, ...c }) => ({ ...c, key: addedKey(i) }))),
         ]
         for (const edit of correction.items) {
           const at = items.findIndex((c) => c.key === edit.key)
@@ -174,15 +174,51 @@ export async function fileItem(shop: string, name: string, who: string, database
   )
 }
 
-/** Marks an item at its shop, under the first of its keys; a mark under another (the name read, before you corrected it) moves
- *  there. Null takes the mark back. */
+/** Marks an item at its shop; null takes the mark back. */
 export async function markItem(target: MarkTarget, said: Pick<ItemMark, 'mark' | 'note'> | null, database: LifeDesignDB = defaultDb): Promise<void> {
   await changeSetting(
     ITEM_MARKS_SETTING,
     (row) => {
-      const rest = Object.fromEntries(Object.entries(marksOf(row?.value)).filter(([key]) => !target.keys.includes(key)))
-      return said ? { ...rest, [target.keys[0]!]: { mark: said.mark, note: said.note.trim(), shop: target.shop, name: target.name, at: Date.now() } } : rest
+      const { [target.key]: _, ...rest } = marksOf(row?.value)
+      return said ? { ...rest, [target.key]: { mark: said.mark, note: said.note.trim(), shop: target.shop, name: target.name, at: Date.now() } } : rest
     },
     database,
+  )
+}
+
+/** What you call an item at a shop (v0.61.0, owner 2026-12-06: your AI's names were too general): a setting by `rememberedKey` of
+ *  its printed name, so in backups and on every receipt. Only what is shown changes: prices, kinds and marks still go by the printed
+ *  name. Read with `rememberedNamesOf`. */
+export async function nameItem(shop: string, printed: string, called: string, database: LifeDesignDB = defaultDb): Promise<void> {
+  const key = rememberedKey(shop, printed)
+  await changeSetting(
+    ITEM_NAMES_SETTING,
+    (row) => {
+      const { [key]: _, ...rest } = rememberedNamesOf(row?.value)
+      return called.trim() ? { ...rest, [key]: called.trim() } : rest
+    },
+    database,
+  )
+}
+
+/** Names an item on this receipt alone (v0.61.0: a shop may print one word for two things): a correction like any other, so it's a
+ *  product of its own, with a note of it. Null gives back the name read. */
+export async function nameOnReceipt(entryId: string, photoId: string, key: string, name: string | null, change: string, database: LifeDesignDB = defaultDb): Promise<void> {
+  await guardWrite(() =>
+    database.transaction('rw', database.entries, database.auditLog, async () => {
+      const entry = await database.entries.get(entryId)
+      if (!entry?.photos.some((p) => p.id === photoId)) return
+      const photos = entry.photos.map((p) => {
+        if (p.id !== photoId) return p
+        const { name: _name, ...was }: ItemChange = p.items?.find((c) => c.key === key) ?? { key }
+        const now: ItemChange = name?.trim() ? { ...was, name: name.trim() } : was
+        const { items: old, ...rest } = p
+        const others = (old ?? []).filter((c) => c.key !== key)
+        const items = Object.keys(now).length > 1 ? [...others, now] : others
+        return items.length ? { ...rest, items } : rest
+      })
+      await database.entries.update(entryId, { photos, updatedAt: Date.now() })
+      await note(database, 'receipt-corrected', entryId, photoId, [change])
+    }),
   )
 }

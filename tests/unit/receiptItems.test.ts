@@ -3,9 +3,11 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { type LifeDesignDB, openDb } from '../../src/db/db'
 import { createBackup } from '../../src/db/backup'
 import { approveReceipt, changeItem, correctReceipt, fileItem, ITEM_FOR_SETTING, ITEM_KINDS_SETTING, rememberItemKind } from '../../src/db/receiptItems'
-import { receiptChanges, receiptsAndCopies, rememberedKey, rememberedKindsOf, rememberedNamesOf, spentOn } from '../../src/domain/shopping'
+import { productViews } from '../../src/domain/products'
+import { ITEM_NAMES_SETTING, namesForEvery, receiptChanges, receiptsAndCopies, rememberedKey, rememberedKindsOf, rememberedNamesOf, spentOn } from '../../src/domain/shopping'
 import type { Entry } from '../../src/db/types'
-import { resetCorrection } from '../../src/db/receiptItems'
+import { nameItem, nameOnReceipt, resetCorrection } from '../../src/db/receiptItems'
+import { itemShown } from '../../src/domain/receipts'
 import { areaEntry } from '../fixtures/areas'
 
 // Fictional receipts only.
@@ -302,4 +304,69 @@ it('a kind or a return chosen on an item you corrected keeps the correction', as
   await changeItem('e1', 'p1', 'Bread#1', { kind: null, returned: false }, phone)
   expect(await items()).toEqual([{ key: 'Bread#1', name: 'Loaf', price: 210 }])
   await phone.delete()
+})
+
+describe('what you call an item (v0.61.0)', () => {
+  let phone: LifeDesignDB
+  beforeEach(async () => {
+    phone = openDb(`phone-${crypto.randomUUID()}`)
+    for (const [id, shop, day, price] of [['1', 'ALDI', '20', '1.20'], ['2', 'Aldi Stores', '21', '1.40'], ['3', 'ICELAND', '22', '1.50']] as const) {
+      await phone.entries.put({ ...areaEntry({ id: `e${id}`, text: '', expect: [] }, `2026-10-${day}`), photos: [{ id: `p${id}`, text: `${shop}\nCrackers ${price}\nTOTAL ${price}` }] })
+    }
+  })
+  afterEach(async () => {
+    await phone.delete()
+  })
+  const receipts = async () => {
+    const called = rememberedNamesOf((await phone.settings.get(ITEM_NAMES_SETTING))?.value)
+    return receiptsAndCopies(await phone.entries.toArray(), {}, {}, called).receipts
+  }
+  const shown = async () => (await receipts()).map((r) => itemShown(r.items[0]!))
+
+  it('shows on every receipt at that shop and no other, the price history whole, in a backup, and goes back', async () => {
+    await nameItem('ALDI', 'Crackers', ' Rye crackers ', phone)
+    expect(await shown()).toEqual(['Rye crackers', 'Rye crackers', 'Crackers'])
+    expect(productViews(await receipts(), []).map((v) => [v.title, v.times])).toEqual([['Crackers', 1], ['Rye crackers', 2]])
+    expect((await createBackup(phone)).data.settings.find((s) => s.key === ITEM_NAMES_SETTING)?.value).toEqual({ [rememberedKey('Aldi', 'Crackers')]: 'Rye crackers' })
+    await nameItem('ALDI', 'Crackers', '', phone)
+    expect(await shown()).toEqual(['Crackers', 'Crackers', 'Crackers'])
+  })
+
+  it('named on one receipt is a thing of its own there, over the name for the rest, and goes back', async () => {
+    await nameItem('ALDI', 'Crackers', 'Rye crackers', phone)
+    await nameOnReceipt('e2', 'p2', 'Crackers#1', 'Prawn crackers', 'x', phone)
+    expect(await shown()).toEqual(['Rye crackers', 'Prawn crackers', 'Crackers'])
+    expect(productViews(await receipts(), [])).toHaveLength(3)
+    expect((await phone.auditLog.toArray()).map((n) => n.kind)).toEqual(['receipt-corrected'])
+    await nameOnReceipt('e2', 'p2', 'Crackers#1', null, 'x', phone)
+    expect(await shown()).toEqual(['Rye crackers', 'Rye crackers', 'Crackers'])
+    expect((await phone.entries.get('e2'))!.photos[0]!.items).toBeUndefined()
+  })
+
+  it('a name on one receipt keeps the price you corrected and the kind you chose', async () => {
+    await correctReceipt('e1', 'p1', { items: [{ key: 'Crackers#1', price: 130 }], extra: [] }, ['x'], phone)
+    await changeItem('e1', 'p1', 'Crackers#1', { kind: 'Snacks and treats' as never }, phone)
+    await nameOnReceipt('e1', 'p1', 'Crackers#1', 'Rye crackers', 'x', phone)
+    expect((await phone.entries.get('e1'))!.photos[0]!.items).toMatchObject([{ price: 130, name: 'Rye crackers', kind: 'Snacks and treats' }])
+  })
+})
+
+// Owner, 2026-12-06: one of three alike was renamed in "Correct this receipt", and the others kept the old name.
+describe('namesForEvery: a name typed in "Correct this receipt"', () => {
+  const item = (key: string, name: string, price: number, more: object = {}) => ({ key, name, price, quantity: 1, ...more })
+  const every = (items: ReturnType<typeof item>[], typed: Record<string, string>) => [...namesForEvery(items, new Map(Object.entries(typed)))]
+
+  it('is for every one the shop prints alike, whatever the quantity', () => {
+    const three = [item('Lemonade#1', 'Lemonade', 300), item('Lemonade#2', 'Lemonade', 300), item('Lemonade#3', 'LEMONADE', 600, { quantity: 2 })]
+    expect(every(three, { 'Lemonade#1': 'Lemonade, 330ml x 6' })).toEqual([['Lemonade', 'Lemonade, 330ml x 6']])
+  })
+
+  it('is for this receipt alone when the same words are two things: two prices, or two new names', () => {
+    expect(every([item('Crackers#1', 'Crackers', 120), item('Crackers#2', 'Crackers', 250)], { 'Crackers#1': 'Rye crackers' })).toEqual([])
+    expect(every([item('Crackers#1', 'Crackers', 120), item('Crackers#2', 'Crackers', 120)], { 'Crackers#1': 'Rye crackers', 'Crackers#2': 'Prawn crackers' })).toEqual([])
+  })
+
+  it('leaves an item you added, or named on this receipt alone, to this receipt', () => {
+    expect(every([item('added#1', 'Eggs', 120), item('Bre4d#1', 'Bread', 100, { readAs: 'Bre4d' })], { 'added#1': 'Duck eggs', 'Bre4d#1': 'Rye bread' })).toEqual([])
+  })
 })

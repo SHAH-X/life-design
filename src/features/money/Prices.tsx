@@ -2,7 +2,7 @@ import { useId, useState } from 'react'
 import { joinProduct, listProduct, notSameProduct, splitProduct } from '../../db/products'
 import { titleCaseShouted } from '../../domain/money'
 import { compareShops, listedProducts, type ProductView, type Sighting, type UnitKind } from '../../domain/products'
-import { type ItemMarks, markFor, type MarkTarget } from '../../domain/worthBuying'
+import { type ItemMarks, type MarkTarget } from '../../domain/worthBuying'
 import { money } from '../../lib/money'
 import { shortDayMonth } from '../../lib/dates'
 import { PriceDots, PriceSteps } from '../../ui/charts/PriceCharts'
@@ -120,8 +120,8 @@ export function ProductSheet({ view, marks, onClose }: { view: ProductView; mark
               {shopWords(s.shop)} · {sightingWords(s.last)} · {shortDayMonth(s.last.date)}
             </span>
             {/* A mark is each shop's own, joined or not (v0.60.0). */}
-            <button type="button" className="small-link" aria-label={`${markLabel(markFor(marks, [s.key]))} ${shopWords(s.shop)}`} onClick={() => setMarking({ keys: [s.key], shop: s.shop, name: s.title })}>
-              {markLabel(markFor(marks, [s.key]))}
+            <button type="button" className="small-link" aria-label={`${markLabel(marks[s.key])} ${shopWords(s.shop)}`} onClick={() => setMarking({ key: s.key, shop: s.shop, name: s.title })}>
+              {markLabel(marks[s.key])}
             </button>
             {view.shops.length > 1 ? (
               <button type="button" className="small-link" aria-label={`Not the same product: ${shopWords(s.shop)}`} onClick={() => void splitProduct(ref, s.key)}>

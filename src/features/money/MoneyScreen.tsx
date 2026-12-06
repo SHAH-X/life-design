@@ -27,7 +27,7 @@ import {
 import { investingMonths } from '../../domain/investing'
 import { cardAccountOf, classify, forNamesOf, giftCardsBefore, isGiftCardBuy, kindOf, labelsOf, linkGiftCards, linkReceipts, mayBeOwn, type MoneyLine, moneyMonth, nameOf, type Payee, type PayeeGroup, paymentsWithoutReceipt, type ReceiptOutcome, receiptOutcomes, receiptPaymentCandidates, suggestedPeople, withFor } from '../../domain/money'
 import { notReadYet } from '../../domain/aiReading'
-import { approvalOf, inWords, type KnownReceipt, money, onCard, receiptsAndCopies, rememberedKindsOf, rememberedNamesOf, shoppingMonth, shoppingMonths } from '../../domain/shopping'
+import { approvalOf, inWords, ITEM_NAMES_SETTING, type KnownReceipt, money, onCard, receiptsAndCopies, rememberedKindsOf, rememberedNamesOf, shoppingMonth, shoppingMonths } from '../../domain/shopping'
 import { productViews } from '../../domain/products'
 import { ITEM_MARKS_SETTING, marksOf, worthBuying } from '../../domain/worthBuying'
 import { approveReceipt, ITEM_FOR_SETTING, ITEM_KINDS_SETTING } from '../../db/receiptItems'
@@ -80,6 +80,7 @@ export function MoneyScreen({ sub, legacyView }: { sub: string | null; legacyVie
   const notes = useLiveQuery(async () => accountNamesOf(await db.settings.get(PAYMENT_NOTES)), [])
   const remembered = useLiveQuery(async () => rememberedKindsOf((await db.settings.get(ITEM_KINDS_SETTING))?.value), [])
   const itemFor = useLiveQuery(async () => rememberedNamesOf((await db.settings.get(ITEM_FOR_SETTING))?.value), [])
+  const called = useLiveQuery(async () => rememberedNamesOf((await db.settings.get(ITEM_NAMES_SETTING))?.value), [])
   const marks = useLiveQuery(async () => marksOf((await db.settings.get(ITEM_MARKS_SETTING))?.value), [])
   const [worthOpen, setWorthOpen] = useState(false)
   const receiptReviews = useLiveQuery(async () => receiptReviewState((await db.settings.get(RECEIPT_REVIEWS))?.value), [])
@@ -109,14 +110,14 @@ export function MoneyScreen({ sub, legacyView }: { sub: string | null; legacyVie
     if (legacyView) setView(legacyView)
   }, [legacyView])
   // Render only once loaded, so nothing jumps under your finger.
-  if (entries === undefined || bankLines === undefined || statements === undefined || investLines === undefined || investSummaries === undefined || productRecords === undefined || own === undefined || names === undefined || payeeNames === undefined || paymentNames === undefined || payeeFor === undefined || paymentFor === undefined || kinds === undefined || notes === undefined || remembered === undefined || itemFor === undefined || marks === undefined || receiptReviews === undefined || cardAccounts === undefined || closed === undefined || ownWords === undefined || purpose === undefined) return <Loading />
+  if (entries === undefined || bankLines === undefined || statements === undefined || investLines === undefined || investSummaries === undefined || productRecords === undefined || own === undefined || names === undefined || payeeNames === undefined || paymentNames === undefined || payeeFor === undefined || paymentFor === undefined || kinds === undefined || notes === undefined || remembered === undefined || itemFor === undefined || called === undefined || marks === undefined || receiptReviews === undefined || cardAccounts === undefined || closed === undefined || ownWords === undefined || purpose === undefined) return <Loading />
 
   const byId = new Map(entries.map((e) => [e.id, e]))
   const openEntry = (receipt: KnownReceipt) => {
     const entry = byId.get(receipt.entryId)
     if (entry) setSheet({ kind: 'open', entry })
   }
-  const { receipts, copies, refunds, held } = receiptsAndCopies(entries, remembered, itemFor)
+  const { receipts, copies, refunds, held } = receiptsAndCopies(entries, remembered, itemFor, called)
   const products = productViews(receipts, productRecords)
   const markedShops = worthBuying(marks, products)
   const openProduct = productKey ? products.find((p) => p.members.includes(productKey)) : undefined

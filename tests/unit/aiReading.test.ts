@@ -42,6 +42,12 @@ describe('AI_READING_INSTRUCTIONS: how the AI is asked to read a photo', () => {
     )
   })
 
+  // Owner, 2026-12-06: the names were too general (a kind of cheese as "cheese", no brand or count).
+  it('asks for the brand, variety, size and count that are printed, and never one that is not', () => {
+    expect(AI_READING_INSTRUCTIONS).toContain('keep every brand, variety, size and count that is printed')
+    expect(AI_READING_INSTRUCTIONS).toContain('Never add a brand, size or count that is not printed.')
+  })
+
   it('asks what each item most likely is, in plain words, and as printed when unsure', () => {
     expect(AI_READING_INSTRUCTIONS).toContain(
       'Give each item a plain name too: what it most likely is, in plain words ("GRK YOG 4PK" is "Greek yoghurt, 4 pack"); if you are not sure, the name as printed, adding nothing.',

@@ -1,11 +1,11 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { type ReactNode, useId, useState } from 'react'
 import { db } from '../../db/db'
-import { changeItem, fileItem, ITEM_KINDS_SETTING, rememberItemKind } from '../../db/receiptItems'
+import { changeItem, fileItem, ITEM_KINDS_SETTING, nameItem, nameOnReceipt, rememberItemKind } from '../../db/receiptItems'
 import { nameCard } from '../../db/statements'
 import { type CardPaid, ITEM_KINDS, itemShown, paidFor, type ReceiptItem } from '../../domain/receipts'
-import { givenBack, itemKeys, type KnownReceipt, money, namesOf, offerWords, paid, rememberedKey, rememberedKindsOf, returnedOn, spentOn } from '../../domain/shopping'
-import { type ItemMarks, markFor } from '../../domain/worthBuying'
+import { givenBack, isAddedKey, itemKeys, type KnownReceipt, money, namesOf, offerWords, paid, rememberedKey, rememberedKindsOf, returnedOn, spentOn } from '../../domain/shopping'
+import type { ItemMarks } from '../../domain/worthBuying'
 import { dayMonth, dayMonthLong } from '../../lib/dates'
 import { Dialog } from '../../ui/Dialog'
 import { CorrectReceipt } from './CorrectReceipt'
@@ -286,7 +286,8 @@ function ItemSheet(props: { receipt: KnownReceipt; item: ReceiptItem; itemKey: s
   const [choosingWho, setChoosingWho] = useState(false)
   const [marking, setMarking] = useState(false)
   const shop = receipt.shop.trim()
-  const markKeys = namesOf(item).map((n) => rememberedKey(shop, n))
+  const [naming, setNaming] = useState(false)
+  const markKey = rememberedKey(shop, item.name)
   const kept = useLiveQuery(async () => rememberedKindsOf((await db.settings.get(ITEM_KINDS_SETTING))?.value), [])
   const mine = namesOf(item).some((n) => kept?.[rememberedKey(shop, n)])
   const save = async (change: Parameters<typeof changeItem>[3]) => {
@@ -315,16 +316,21 @@ function ItemSheet(props: { receipt: KnownReceipt; item: ReceiptItem; itemKey: s
         <p className="muted small">
           {receipt.shop || 'No shop read'} · {money(paidFor(item), receipt.currency)}
         </p>
-        {shop ? (
-          <div className="button-row" style={{ display: 'flex', gap: '8px', margin: '8px 0 16px', flexWrap: 'wrap' }}>
+        <div className="button-row" style={{ display: 'flex', gap: '8px', margin: '8px 0 16px', flexWrap: 'wrap' }}>
+          <button type="button" className="small-link" onClick={() => setNaming(true)}>
+            Rename
+          </button>
+          {shop ? (
+            <>
             <button type="button" className="small-link" onClick={() => setChoosingWho(true)}>
               {item.forWho ? `For: ${item.forWho}` : '+ Who was it for?'}
             </button>
             <button type="button" className="small-link" onClick={() => setMarking(true)}>
-              {markLabel(markFor(marks, markKeys))}
+              {markLabel(marks[markKey])}
             </button>
-          </div>
-        ) : null}
+            </>
+          ) : null}
+        </div>
         <div className="purpose-list">
           <label className="purpose-option">
             <input type="checkbox" checked={Boolean(item.returned)} onChange={(event) => void save({ returned: event.target.checked })} />
@@ -358,7 +364,78 @@ function ItemSheet(props: { receipt: KnownReceipt; item: ReceiptItem; itemKey: s
         {shop ? <p className="muted small">Later receipts with this item at {shop} follow its kind and who it was for.</p> : null}
       </Dialog>
       {choosingWho ? <ForSheet current={item.forWho ?? ''} names={names} suggestions={suggestions} onFile={fileUnder} onClose={() => setChoosingWho(false)} /> : null}
-      {marking ? <MarkSheet target={{ keys: markKeys, shop, name: itemShown(item) }} marks={marks} onClose={() => setMarking(false)} /> : null}
+      {marking ? <MarkSheet target={{ key: markKey, shop, name: itemShown(item) }} marks={marks} onClose={() => setMarking(false)} /> : null}
+      {naming ? <NameSheet receipt={receipt} item={item} itemKey={itemKey} onClose={() => setNaming(false)} /> : null}
     </>
+  )
+}
+
+/** What you call an item (v0.61.0): every time this shop prints it, or on this receipt alone, as a shop may print one word for two
+ *  things. An item you added, or one with no shop read, is named on its receipt alone. */
+function NameSheet({ receipt, item, itemKey, onClose }: { receipt: KnownReceipt; item: ReceiptItem; itemKey: string; onClose: () => void }) {
+  const shop = receipt.shop.trim()
+  const printed = item.readAs ?? item.name
+  const everywhere = Boolean(shop) && !isAddedKey(itemKey)
+  const was = itemShown(item)
+  const [name, setName] = useState(was)
+  const [every, setEvery] = useState(everywhere && !item.readAs)
+  const id = useId()
+  const here = (next: string | null) => nameOnReceipt(receipt.entryId, receipt.id, itemKey, next, `${was} is now ${next ?? 'named as read'}`)
+  const save = async () => {
+    const next = name.trim()
+    if (!next) return
+    if (every && (next !== was || item.readAs)) {
+      await nameItem(shop, printed, next)
+      if (item.readAs) await here(null)
+    } else if (!every && (next !== was || item.yours)) await here(next)
+    onClose()
+  }
+  const back = async () => {
+    if (item.readAs) await here(null)
+    else await nameItem(shop, printed, '')
+    onClose()
+  }
+  const saveButton = (wide: boolean) => (
+    <button type="button" className={wide ? 'primary wide' : 'primary'} disabled={!name.trim()} onClick={() => void save()}>
+      Save
+    </button>
+  )
+  const footer =
+    item.yours || item.readAs ? (
+      <div className="footer-row">
+        <button type="button" className="link" onClick={() => void back()}>
+          Back to the name read
+        </button>
+        {saveButton(false)}
+      </div>
+    ) : (
+      saveButton(true)
+    )
+  return (
+    <Dialog title="Rename item" onClose={onClose} footer={footer} full>
+      <label className="question-text" htmlFor={id}>
+        What do you call it?
+      </label>
+      <input id={id} data-autofocus value={name} maxLength={80} autoCapitalize="sentences" onChange={(e) => setName(e.target.value)} />
+      <p className="muted small">{isAddedKey(itemKey) ? 'You added this item.' : `The receipt says “${printed}”.`}</p>
+      {everywhere ? (
+        <div role="radiogroup" aria-label="Applies to" className="purpose-list top-gap">
+          <label className="purpose-option">
+            <input type="radio" name={`${id}-scope`} value="every" checked={every} onChange={() => setEvery(true)} />
+            <span className="purpose-text">
+              <span className="purpose-label">Every time {shop} prints this</span>
+              <span className="muted small">Earlier and later receipts too</span>
+            </span>
+          </label>
+          <label className="purpose-option">
+            <input type="radio" name={`${id}-scope`} value="one" checked={!every} onChange={() => setEvery(false)} />
+            <span className="purpose-text">
+              <span className="purpose-label">Only this receipt</span>
+              <span className="muted small">When the shop prints the same words for something else</span>
+            </span>
+          </label>
+        </div>
+      ) : null}
+    </Dialog>
   )
 }

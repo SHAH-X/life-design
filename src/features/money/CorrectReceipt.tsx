@@ -1,8 +1,8 @@
 import { useId, useState } from 'react'
-import { correctReceipt, type ItemEdit, resetCorrection } from '../../db/receiptItems'
+import { correctReceipt, type ItemEdit, nameItem, resetCorrection } from '../../db/receiptItems'
 import type { ReceiptFix } from '../../db/types'
 import { itemShown } from '../../domain/receipts'
-import { isAddedKey, type KnownReceipt, receiptChanges, type ReceiptSnapshot } from '../../domain/shopping'
+import { isAddedKey, type KnownReceipt, namesForEvery, receiptChanges, type ReceiptSnapshot } from '../../domain/shopping'
 import { amountField, money, parseMoney } from '../../lib/money'
 import { Dialog } from '../../ui/Dialog'
 
@@ -70,6 +70,8 @@ export function CorrectReceipt({ receipt, onClose }: { receipt: KnownReceipt; on
       ...(totalMinor !== receipt.total ? { total: totalMinor } : {}),
     }
     const original = new Map(receipt.items.map((item) => [item.key ?? '', item]))
+    const typed = new Map(rows.flatMap((row) => (row.key && !row.removed && original.has(row.key) && row.name.trim() !== itemShown(original.get(row.key)!) ? [[row.key, row.name.trim()] as const] : [])))
+    const every = after.shop ? namesForEvery(receipt.items, typed) : new Map<string, string>()
     const items: ItemEdit[] = []
     for (const row of rows) {
       if (isAdded(row.key)) continue
@@ -83,7 +85,7 @@ export function CorrectReceipt({ receipt, onClose }: { receipt: KnownReceipt; on
       const quantity = Number(row.quantity)
       const edit: ItemEdit = {
         key: row.key!,
-        ...(row.name.trim() !== itemShown(was) ? { name: row.name.trim() } : {}),
+        ...(typed.has(row.key!) && (was.readAs || !every.has(was.name)) ? { name: row.name.trim() } : {}),
         ...(price !== was.price ? { price } : {}),
         ...(quantity !== was.quantity ? { quantity } : {}),
       }
@@ -91,6 +93,7 @@ export function CorrectReceipt({ receipt, onClose }: { receipt: KnownReceipt; on
     }
     const extra = kept.filter(({ row }) => isAdded(row.key)).map(({ row, price, quantity }) => ({ name: row.name.trim(), price, quantity, ...(row.key ? { from: row.key } : {}) }))
     await correctReceipt(receipt.entryId, receipt.id, { fix, items, extra }, changes)
+    for (const [printed, name] of every) await nameItem(after.shop, printed, name)
     onClose()
   }
 
@@ -160,7 +163,7 @@ export function CorrectReceipt({ receipt, onClose }: { receipt: KnownReceipt; on
           Back to as read
         </button>
       ) : null}
-      <p className="muted small">What was read stays as it was. Each change is noted.</p>
+      <p className="muted small">What was read stays as it was. Each change is noted. A new name is used every time the shop prints that item.</p>
     </Dialog>
   )
 }

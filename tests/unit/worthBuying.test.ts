@@ -6,7 +6,7 @@ import { markItem } from '../../src/db/receiptItems'
 import type { Product } from '../../src/db/types'
 import { productViews } from '../../src/domain/products'
 import { type KnownReceipt, rememberedKey } from '../../src/domain/shopping'
-import { ITEM_MARKS_SETTING, type ItemMark, markFor, marksOf, worthBuying } from '../../src/domain/worthBuying'
+import { ITEM_MARKS_SETTING, type ItemMark, marksOf, worthBuying } from '../../src/domain/worthBuying'
 
 // Fictional receipts only.
 const receipt = (id: string, shop: string, date: string, items: [name: string, price: number][]): KnownReceipt =>
@@ -52,23 +52,15 @@ describe('markItem', () => {
   const kept = async (database = phone) => marksOf((await database.settings.get(ITEM_MARKS_SETTING))?.value)
 
   it('keeps a mark and its note, and takes it back, leaving nothing behind', async () => {
-    const target = { keys: [rememberedKey('Aldi', 'Hummus')], shop: 'Aldi', name: 'Hummus' }
+    const target = { key: rememberedKey('Aldi', 'Hummus'), shop: 'Aldi', name: 'Hummus' }
     await markItem(target, { mark: 'again', note: ' the smooth one ' }, phone)
-    expect(markFor(await kept(), target.keys)).toMatchObject({ mark: 'again', note: 'the smooth one', shop: 'Aldi', name: 'Hummus' })
+    expect((await kept())[target.key]).toMatchObject({ mark: 'again', note: 'the smooth one', shop: 'Aldi', name: 'Hummus' })
     await markItem(target, null, phone)
     expect(await kept()).toEqual({})
   })
 
-  it('moves a mark made before you corrected the item’s name', async () => {
-    const [read, yours] = [rememberedKey('Aldi', 'Humnus'), rememberedKey('Aldi', 'Hummus')]
-    await markItem({ keys: [read], shop: 'Aldi', name: 'Humnus' }, { mark: 'again', note: '' }, phone)
-    expect(markFor(await kept(), [yours, read])?.mark).toBe('again')
-    await markItem({ keys: [yours, read], shop: 'Aldi', name: 'Hummus' }, { mark: 'not', note: '' }, phone)
-    expect(Object.keys(await kept())).toEqual([yours])
-  })
-
   it('comes back from a backup', async () => {
-    await markItem({ keys: ['aldi|hummus'], shop: 'Aldi', name: 'Hummus' }, { mark: 'not', note: 'too salty' }, phone)
+    await markItem({ key: 'aldi|hummus', shop: 'Aldi', name: 'Hummus' }, { mark: 'not', note: 'too salty' }, phone)
     const other = openDb(`phone-${crypto.randomUUID()}`)
     const { data } = await createBackup(phone)
     await applyImport(JSON.parse(JSON.stringify(data)) as RawData, other)

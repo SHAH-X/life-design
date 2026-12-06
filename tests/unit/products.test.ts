@@ -24,6 +24,10 @@ describe('sizeOf: a size the receipt prints in an item’s name', () => {
     expect(sized('Eggs x6')).toEqual(['each', 6])
     expect(sized('Avocados 4ct')).toEqual(['each', 4])
     expect(sized('Greek yoghurt, 4 pack')).toEqual(['each', 4])
+    expect(sized('Dishwasher tablets, 30 tablets')).toEqual(['each', 30])
+    expect(sized('Kitchen towel 4 rolls')).toEqual(['each', 4])
+    // The count after the size (owner, 2026-12-06): read as one, its price per litre came out six times too high.
+    expect([sized('Lemonade - 330ml x 6'), sized('Lemonade 330 ml x6'), sized('Lemonade 6 × 330ml')]).toEqual([['litre', 1980], ['litre', 1980], ['litre', 1980]])
   })
 
   it('reads nothing from what only looks like a size', () => {
@@ -60,6 +64,8 @@ describe('unitPriceOf: what one litre, kilogram or item cost', () => {
 
   it('reads the size from your AI’s plain name when the printed one has none', () => {
     expect(unitPriceOf(item('GRK YOG', 250, { plain: 'Greek yoghurt, 4 pack' }))).toMatchObject({ kind: 'each', perUnit: 62.5 })
+    // What you call it (v0.61.0) says the size first.
+    expect(unitPriceOf(item('D/W TABS 2PK', 900, { yours: 'Dishwasher tablets, 60 tablets' }))).toMatchObject({ kind: 'each', perUnit: 15 })
   })
 })
 

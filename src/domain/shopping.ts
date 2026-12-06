@@ -38,7 +38,7 @@ function withParts(photo: PhotoRef, photos: readonly PhotoRef[]): PhotoRef {
 
 /** A photo's receipt: as your AI read it when it did (v0.18), else as the phone read it. Whether its items add up is
  *  the phone's to say, from the numbers. */
-function receiptOf(photo: PhotoRef, remembered: Remembered, itemFor: NamesFiled): Receipt | null {
+function receiptOf(photo: PhotoRef, remembered: Remembered, itemFor: NamesFiled, called: NamesFiled): Receipt | null {
   const reading = readOf(photo)
   if (!reading) return null
   // Your corrections lie over the reading (step 2): its shop, day and total, each item's name, price and quantity, items
@@ -49,8 +49,8 @@ function receiptOf(photo: PhotoRef, remembered: Remembered, itemFor: NamesFiled)
   const keys = itemKeys(reading.items)
   const gone = new Set((photo.items ?? []).filter((c) => c.removed).map((c) => c.key))
   const extras = (photo.extra ?? []).map((e, i) => ({ name: e.name, price: e.price, quantity: e.quantity, key: addedKey(i) }))
-  const added = withChanges(withRemembered(extras, [], read.shop, remembered, itemFor), photo.items ?? [])
-  const edited = withChanges(withRemembered(reading.items, photo.items ?? [], read.shop, remembered, itemFor), photo.items ?? []).map((item, i) => ({ ...item, key: keys[i]! }))
+  const added = withChanges(withRemembered(extras, [], read.shop, remembered, itemFor, {}), photo.items ?? [])
+  const edited = withChanges(withRemembered(reading.items, photo.items ?? [], read.shop, remembered, itemFor, called), photo.items ?? []).map((item, i) => ({ ...item, key: keys[i]! }))
   const text = photo.ai?.text || photo.text || ''
   if (corrected) read.edited = true
   if (read.refund) {
@@ -185,8 +185,11 @@ export function rememberedKindsOf(value: unknown): Remembered {
   return Object.fromEntries(Object.entries(value).filter((entry): entry is [string, ItemKind] => (ITEM_KINDS as readonly string[]).includes(entry[1] as string)))
 }
 
-/** Who you filed items under (v0.20.39): the name, by `rememberedKey`; it follows an item at a shop on every receipt. */
+/** Who you filed items under (v0.20.39), or what you call them (v0.61.0): the name, by `rememberedKey`; it follows an item at a shop on every receipt. */
 export type NamesFiled = Readonly<Record<string, string>>
+
+/** The setting that keeps what you call items (v0.61.0). */
+export const ITEM_NAMES_SETTING = 'itemNames'
 
 /** What a stored setting says is filed: only names, none blank. */
 export function rememberedNamesOf(value: unknown): NamesFiled {
@@ -202,9 +205,10 @@ export const isAddedKey = (key: string) => /^added#\d+$/.test(key)
 export const namesOf = (item: Pick<ReceiptItem, 'name' | 'readAs'>): string[] => (item.readAs ? [item.name, item.readAs] : [item.name])
 
 /** Items with the kind you remembered for them at this shop laid over your AI's, and who you filed them under. An item you
- *  renamed (in `changes`) goes by its new name, else by the one read. A saving has neither to give. */
-function withRemembered(items: readonly ReceiptItem[], changes: readonly ItemChange[], shop: string, remembered: Remembered, itemFor: NamesFiled): ReceiptItem[] {
-  if (!shop.trim() || (!Object.keys(remembered).length && !Object.keys(itemFor).length)) return [...items]
+ *  renamed (in `changes`) goes by its new name, else by the one read. What you call an item (`called`, v0.61.0) is by its printed
+ *  name, and one named on its own receipt goes by that instead. A saving has none to give. */
+function withRemembered(items: readonly ReceiptItem[], changes: readonly ItemChange[], shop: string, remembered: Remembered, itemFor: NamesFiled, called: NamesFiled): ReceiptItem[] {
+  if (!shop.trim() || ![remembered, itemFor, called].some((kept) => Object.keys(kept).length)) return [...items]
   const keys = itemKeys(items)
   return items.map((item, i) => {
     if (item.price <= 0) return item
@@ -212,7 +216,8 @@ function withRemembered(items: readonly ReceiptItem[], changes: readonly ItemCha
     const keptAs = namesOf(yours ? { name: yours, readAs: item.name } : item).map((name) => rememberedKey(shop, name))
     const kind = keptAs.map((key) => remembered[key]).find(Boolean)
     const who = keptAs.map((key) => itemFor[key]).find(Boolean)
-    return kind || who ? { ...item, ...(kind ? { kind } : {}), ...(who ? { forWho: who } : {}) } : item
+    const name = yours ? undefined : called[rememberedKey(shop, item.name)]
+    return kind || who || name ? { ...item, ...(kind ? { kind } : {}), ...(who ? { forWho: who } : {}), ...(name ? { yours: name } : {}) } : item
   })
 }
 
@@ -227,12 +232,28 @@ function withChanges(items: readonly ReceiptItem[], changes: readonly ItemChange
     return {
       ...item,
       ...(change.kind ? { kind: change.kind } : {}),
-      ...(change.name ? { name: change.name, plain: change.name, ...(change.name !== item.name ? { readAs: item.name } : {}) } : {}),
+      ...(change.name ? { name: change.name, plain: change.name, readAs: item.name } : {}),
       ...(change.price !== undefined ? { price: change.price } : {}),
       ...(change.quantity ? { quantity: change.quantity } : {}),
       ...(change.returned && item.price > 0 ? { returned: true as const } : {}),
     }
   })
+}
+
+/** The new names, of those typed in "Correct this receipt", that are for every time the shop prints the item (v0.61.0, owner
+ *  2026-12-06: one of three alike was renamed and the others weren't), by the name printed. Not one named on its own receipt already
+ *  or added by you; nor a name the receipt shows at two prices (two things printed alike), or that you gave two new names. */
+export function namesForEvery(items: readonly ReceiptItem[], typed: ReadonlyMap<string, string>): Map<string, string> {
+  const every = new Map<string, string>()
+  for (const item of items) {
+    const name = typed.get(item.key ?? '')
+    if (!name || item.readAs || isAddedKey(item.key ?? '')) continue
+    const alike = items.filter((other) => itemKey(other.name) === itemKey(item.name) && !other.readAs && other.price > 0)
+    const onePrice = new Set(alike.map((other) => other.price / Math.max(1, other.quantity))).size <= 1
+    const oneName = new Set(alike.flatMap((other) => typed.get(other.key ?? '') ?? [])).size === 1
+    if (onePrice && oneName) every.set(item.name, name)
+  }
+  return every
 }
 
 /** What a receipt shows, for noting what a correction changed (step 2). */
@@ -283,7 +304,7 @@ export const approvalOf = (receipt: Pick<Receipt, 'total' | 'items'>): { total: 
  *  slips (v0.20.20) are kept apart in `refunds`, each listed once and counted nowhere: every sum, payment match, Ask and
  *  the spreadsheet read `receipts`. A receipt whose items don't add up to its printed total (step 1, 2026-11-23: never
  *  silently accept uncertain figures) is in `held`, not `receipts`, until you approve it for those figures. */
-export function receiptsAndCopies(entries: readonly Entry[], remembered: Remembered = {}, itemFor: NamesFiled = {}): { receipts: KnownReceipt[]; copies: ReceiptCopy[]; refunds: KnownReceipt[]; held: KnownReceipt[] } {
+export function receiptsAndCopies(entries: readonly Entry[], remembered: Remembered = {}, itemFor: NamesFiled = {}, called: NamesFiled = {}): { receipts: KnownReceipt[]; copies: ReceiptCopy[]; refunds: KnownReceipt[]; held: KnownReceipt[] } {
   const added = entries
     .filter((e) => e.status !== 'draft')
     .sort((a, b) => a.createdAt - b.createdAt)
@@ -291,7 +312,7 @@ export function receiptsAndCopies(entries: readonly Entry[], remembered: Remembe
       (entry.photos ?? []).flatMap((ref) => {
         if (readWithFirst(ref, entry.photos ?? [])) return []
         const photo = withParts(ref, entry.photos ?? [])
-        const receipt = receiptOf(photo, remembered, itemFor)
+        const receipt = receiptOf(photo, remembered, itemFor, called)
         if (!receipt) return []
         const readBy = photo.ai?.receipt ? photo.ai.by : null
         const time = receiptTime(photo.ai?.text || photo.text || '', receipt.currency === '$')
@@ -315,7 +336,7 @@ export function receiptsAndCopies(entries: readonly Entry[], remembered: Remembe
 }
 
 /** The receipts in finished entries, oldest first, each counted once: what Shopping and Ask add up. */
-export const receiptsOf = (entries: readonly Entry[], remembered: Remembered = {}): KnownReceipt[] => receiptsAndCopies(entries, remembered).receipts
+export const receiptsOf = (entries: readonly Entry[], remembered: Remembered = {}, called: NamesFiled = {}): KnownReceipt[] => receiptsAndCopies(entries, remembered, {}, called).receipts
 
 /** How an entry of a receipt is listed in Today and Logs (v0.32.0): the shop and what it came to, and no text read from the
  *  photo. Null for anything else: words of your own, a draft, or photos that aren't receipts. */

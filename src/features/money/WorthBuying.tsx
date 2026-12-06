@@ -1,7 +1,7 @@
 import { useId, useState } from 'react'
 import { markItem } from '../../db/receiptItems'
 import { titleCaseShouted } from '../../domain/money'
-import { type ItemMark, type ItemMarks, MARK_WORDS, type MarkedItem, type MarkedShop, markFor, type MarkTarget } from '../../domain/worthBuying'
+import { type ItemMark, type ItemMarks, MARK_WORDS, type MarkedItem, type MarkedShop, type MarkTarget } from '../../domain/worthBuying'
 import { shortDayMonth } from '../../lib/dates'
 import { money } from '../../lib/money'
 import { Dialog } from '../../ui/Dialog'
@@ -15,7 +15,7 @@ export const markLabel = (mark: ItemMark | undefined) => (mark ? `You said: ${MA
 
 /** Would you buy it again, at this shop? Two answers and a note of your own, kept on Save. */
 export function MarkSheet({ target, marks, onClose }: { target: MarkTarget; marks: ItemMarks; onClose: () => void }) {
-  const was = markFor(marks, target.keys)
+  const was = marks[target.key]
   const [mark, setMark] = useState<ItemMark['mark'] | null>(was?.mark ?? null)
   const [note, setNote] = useState(was?.note ?? '')
   const [sure, setSure] = useState(false)
@@ -90,7 +90,7 @@ export function WorthBuyingSheet({ shops, marks, onClose }: { shops: readonly Ma
   const [chosen, setChosen] = useState<string | null>(null)
   const [changing, setChanging] = useState<MarkTarget | null>(null)
   const shop = shops.find((s) => s.key === chosen) ?? shops[0]
-  const open = (item: MarkedItem) => setChanging({ keys: [item.key], shop: item.mark.shop, name: item.name })
+  const open = (item: MarkedItem) => setChanging({ key: item.key, shop: item.mark.shop, name: item.name })
   return (
     <>
       <Dialog title="Worth buying" onClose={onClose} full>

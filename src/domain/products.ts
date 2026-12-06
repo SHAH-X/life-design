@@ -18,11 +18,13 @@ export interface Size {
 
 const NUM = String.raw`\d+(?:[.,]\d+)?`
 /** "4 x 125g". */
-const MULTI = new RegExp(String.raw`\b(\d{1,3})\s?x\s?(${NUM})\s?(kg|g|ml|cl|ltr|litres?|l)\b`, 'i')
+const MULTI = new RegExp(String.raw`\b(\d{1,3})\s?[x×]\s?(${NUM})\s?(kg|g|ml|cl|ltr|litres?|l)\b`, 'i')
+/** "125g x 4". */
+const MULTI_AFTER = new RegExp(String.raw`\b(${NUM})\s?(kg|g|ml|cl|ltr|litres?|l)\s?[x×]\s?(\d{1,3})\b`, 'i')
 /** "2.27L", "400g", "2PT", "33cl". "200mg" is not one: the unit must follow the number. */
 const SIZE = new RegExp(String.raw`\b(${NUM})\s?(kg|g|ml|cl|ltr|litres?|pints?|pt|l)\b`, 'i')
-/** "6PK", "4 pack", "4ct", "x6". */
-const PACK = /\b(\d{1,3})\s?(?:pk|pack|ct)\b|\bx\s?(\d{1,3})\b/i
+/** "6PK", "4 pack", "4ct", "x6", "30 tablets". */
+const PACK = /\b(\d{1,3})\s?(?:pk|pack|ct|tablets?|tabs?|capsules?|pods?|rolls?)\b|\bx\s?(\d{1,3})\b/i
 /** Priced by weight on the shelf ("0.65kg @ 7.00/kg"): its line is not a size to divide by. */
 const BY_WEIGHT = /\/\s*kg\b|\bper\s+kg\b|\bkg\s*@|@\s*[£$€]?\d+(?:[.,]\d+)?\s*\/?\s*kg\b/i
 
@@ -49,6 +51,11 @@ export function sizeOf(name: string): Size | null {
     const [kind, factor] = UNITS[multi[3]!.toLowerCase()]!
     return { kind, base: Number(multi[1]) * amountOf(multi[2]!) * factor }
   }
+  const after = name.match(MULTI_AFTER)
+  if (after) {
+    const [kind, factor] = UNITS[after[2]!.toLowerCase()]!
+    return { kind, base: Number(after[3]) * amountOf(after[1]!) * factor }
+  }
   const single = name.match(SIZE)
   if (single) {
     const [kind, factor] = UNITS[single[2]!.toLowerCase()]!
@@ -67,7 +74,8 @@ export interface UnitPrice {
 
 export function unitPriceOf(item: ReceiptItem): UnitPrice | null {
   if (item.price <= 0 || BY_WEIGHT.test(item.name)) return null
-  const size = sizeOf(item.name) ?? sizeOf(item.plain ?? '')
+  // The size in what you call it counts first: you typed it because the receipt didn't say.
+  const size = sizeOf(item.yours ?? '') ?? sizeOf(item.name) ?? sizeOf(item.plain ?? '')
   if (!size) return null
   const each = item.price / Math.max(1, item.quantity)
   return { kind: size.kind, perUnit: size.kind === 'each' ? each / size.base : (each / size.base) * 1000 }
@@ -133,6 +141,7 @@ const tokens = (name: string): Set<string> =>
     name
       .toLowerCase()
       .replace(MULTI, ' ')
+      .replace(MULTI_AFTER, ' ')
       .replace(SIZE, ' ')
       .match(/[\p{L}]{2,}/gu)
       ?.filter((w) => !STOP.has(w)) ?? [],

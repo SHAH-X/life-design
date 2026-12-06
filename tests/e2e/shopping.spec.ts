@@ -320,6 +320,79 @@ test('Worth buying: marked from a receipt and from a product, listed by shop wit
   await expect(list).toContainText('Coffee')
 })
 
+// What you call an item (v0.61.0, owner 2026-12-06: your AI's names were too general): every time the shop prints it, or on one receipt.
+test('an item is renamed for every receipt at its shop, or on one receipt alone, and goes back to the name read', async ({ page }, testInfo) => {
+  await restoreReceipts(page, testInfo.outputPath('receipts.json'))
+  await page.goto('./#/money')
+  await page.getByRole('button', { name: 'Receipts', exact: true }).click()
+  const openItem = async (day: RegExp, name: RegExp) => {
+    await page.getByRole('region', { name: 'Shops' }).getByRole('button', { name: day }).first().click()
+    await page.getByRole('dialog').getByRole('button', { name }).click()
+  }
+  const closeAll = async () => {
+    for (let n = 0; n < 2; n++) await page.getByRole('dialog').last().getByRole('button', { name: 'Close', exact: true }).click()
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+  }
+  const prices = page.getByRole('region', { name: 'Prices you’ve paid' })
+  const sheet = page.getByRole('dialog', { name: 'Rename item' })
+  await line(page, /^TESCO/).click()
+
+  await openItem(/17 Oct/, /Pasta/)
+  await page.getByRole('dialog', { name: 'Pasta' }).getByRole('button', { name: 'Rename', exact: true }).click()
+  await expect(sheet).toContainText('The receipt says “Pasta”.')
+  await expect(sheet.getByRole('radio', { name: /^Every time/ })).toBeChecked()
+  await sheet.getByRole('textbox').fill('Wholewheat penne, 500g')
+  await sheet.getByRole('button', { name: 'Save' }).click()
+  await expect(page.getByRole('dialog', { name: 'Wholewheat penne, 500g' })).toBeVisible()
+  await closeAll()
+  // One product still, on both its receipts, and the size you typed gives a price per kg.
+  await expect(prices.getByRole('button', { name: /Wholewheat penne/ })).toContainText('£1.60 a kg')
+  await expect(prices).not.toContainText('Pasta')
+
+  // The earlier receipt has it too; there it was something else.
+  await openItem(/10 Oct/, /Wholewheat penne/)
+  await page.getByRole('dialog', { name: 'Wholewheat penne, 500g' }).getByRole('button', { name: 'Rename', exact: true }).click()
+  await sheet.getByRole('radio', { name: /^Only this receipt/ }).check()
+  await sheet.getByRole('textbox').fill('Lasagne sheets')
+  await sheet.getByRole('button', { name: 'Save' }).click()
+  const other = page.getByRole('dialog', { name: 'Lasagne sheets' })
+  await expect(other).toBeVisible()
+  await expect(page.getByRole('strong').filter({ hasText: 'spent' })).toHaveText('£59.39 spent')
+  await other.getByRole('button', { name: 'Rename', exact: true }).click()
+  await sheet.getByRole('button', { name: 'Back to the name read' }).click()
+  await expect(page.getByRole('dialog', { name: 'Wholewheat penne, 500g' })).toBeVisible()
+})
+
+// Owner, 2026-12-06: one of three alike was renamed in "Correct this receipt", and the others kept the old name.
+test('Correct this receipt: a new name goes to the same item on this receipt and the shop’s others; one named alone before is spread by Rename', async ({ page }, testInfo) => {
+  const DRINK = 'Lemonade - 330ml x 6'
+  const alike = receiptEntry('as1', '2026-10-05', reading('Asda', '2026-10-05', [['Lemonade', 396], ['Lemonade', 396], ['Lemonade', 396]]))
+  // As v0.60.0 kept it: the first of the two was named on its receipt alone.
+  const before = receiptEntry('as2', '2026-10-06', reading('Asda', '2026-10-06', [['Cola', 396], ['Cola', 396]]), { items: [{ key: 'Cola#1', name: 'Cola - 330ml x 6' }] })
+  await restoreBackup(page, testInfo.outputPath('receipts.json'), backupWith({ entries: [...ENTRIES, alike, before] }, SATURDAY))
+  await page.goto('./#/money')
+  await page.getByRole('button', { name: 'Receipts', exact: true }).click()
+  await line(page, /^Asda/).click()
+  const receipt = page.getByRole('dialog', { name: 'Asda' })
+  const shop = page.getByRole('region', { name: 'Shops' })
+
+  await shop.getByRole('button', { name: /5 Oct/ }).last().click()
+  await receipt.getByRole('button', { name: 'Correct this receipt' }).click()
+  await page.getByLabel('Name of item 1').fill(DRINK)
+  await page.getByRole('button', { name: 'Save' }).click()
+  await expect(receipt.getByRole('button', { name: new RegExp(DRINK) })).toHaveCount(3)
+  await receipt.getByRole('button', { name: 'Close', exact: true }).click()
+
+  await shop.getByRole('button', { name: /6 Oct/ }).last().click()
+  await receipt.getByRole('button', { name: /Cola - 330ml x 6/ }).click()
+  await page.getByRole('button', { name: 'Rename', exact: true }).click()
+  const sheet = page.getByRole('dialog', { name: 'Rename item' })
+  await sheet.getByRole('radio', { name: /^Every time/ }).check()
+  await sheet.getByRole('button', { name: 'Save' }).click()
+  await page.getByRole('dialog', { name: 'Cola - 330ml x 6' }).getByRole('button', { name: 'Close', exact: true }).click()
+  await expect(receipt.getByRole('button', { name: /Cola - 330ml x 6/ })).toHaveCount(2)
+})
+
 // Audit 2026-11-23 (high): the form's running line added shelf prices and ignored an offer, so a receipt that added up said "over", and a correction
 // beside an offer could hold it back.
 test('Correct this receipt: an offer is kept with its item, the running line counts what was paid, and the receipt still counts', async ({ page }, testInfo) => {

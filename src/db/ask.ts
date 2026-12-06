@@ -1,5 +1,5 @@
 import type { AskJournal, FoundEntry } from '../domain/ask'
-import { receiptsOf, rememberedKindsOf } from '../domain/shopping'
+import { ITEM_NAMES_SETTING, receiptsOf, rememberedKindsOf, rememberedNamesOf } from '../domain/shopping'
 import { matchesSearch, photoTexts, writtenParts } from '../domain/search'
 import type { Embed } from '../lib/embedder'
 import { db as defaultDb, type LifeDesignDB } from './db'
@@ -22,8 +22,8 @@ export async function journalForAsking(title: (entry: Entry) => string, embed: E
   const byId = new Map(finished.map((e) => [e.id, e]))
   const found = (e: Entry): FoundEntry => ({ id: e.id, date: e.date, title: title(e), text: textOf(e) })
   return {
-    // The kinds you chose for an item at a shop, so Ask adds up what Money's receipts do.
-    receipts: receiptsOf(finished, rememberedKindsOf((await database.settings.get(ITEM_KINDS_SETTING))?.value)),
+    // The kinds you chose for an item at a shop, so Ask adds up what Money's receipts do, and what you call it.
+    receipts: receiptsOf(finished, rememberedKindsOf((await database.settings.get(ITEM_KINDS_SETTING))?.value), rememberedNamesOf((await database.settings.get(ITEM_NAMES_SETTING))?.value)),
     async findEntries(about, from, to) {
       const among = finished.filter((e) => (!from || e.date >= from) && (!to || e.date <= to))
       const byWords = among.filter((e) => matchesSearch(e, about))

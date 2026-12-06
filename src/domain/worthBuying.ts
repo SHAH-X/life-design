@@ -36,14 +36,12 @@ export function marksOf(value: unknown): ItemMarks {
   return Object.fromEntries(Object.entries(value).filter((entry): entry is [string, ItemMark] => isMark(entry[1])))
 }
 
-/** What a mark is for: the keys it may be kept under (the first is the one to write), and its shop and name as shown. */
+/** What a mark is for: its key (`rememberedKey`), and its shop and name as shown. */
 export interface MarkTarget {
-  keys: readonly string[]
+  key: string
   shop: string
   name: string
 }
-
-export const markFor = (marks: ItemMarks, keys: readonly string[]): ItemMark | undefined => keys.map((key) => marks[key]).find(Boolean)
 
 export interface MarkedItem {
   key: string

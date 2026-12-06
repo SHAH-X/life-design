@@ -19,6 +19,8 @@ export interface ReceiptItem {
   readAs?: string
   /** What your AI took it for, in plain words ("Greek yoghurt, 4 pack"), when it read the receipt (v0.19.3). */
   plain?: string
+  /** What you call it (v0.61.0), kept for this item at this shop: shown before your AI's. `name` stays as printed. */
+  yours?: string
   /** In minor units; a saving is negative. */
   price: number
   /** From a "2 x 0.89" line, or a "2 @ 1.50 3.00" one; 1 if none. */
@@ -39,8 +41,8 @@ export interface ReceiptItem {
 /** What an item was paid for: its price less its offer's saving. */
 export const paidFor = (item: Pick<ReceiptItem, 'price' | 'saving'>) => item.price - (item.saving ?? 0)
 
-/** An item as it's shown: what your AI took it for, else as printed (read by the phone, or before v0.19.3). */
-export const itemShown = (item: ReceiptItem) => item.plain || item.name
+/** An item as it's shown: what you call it (v0.61.0), else what your AI took it for, else as printed (read by the phone, or before v0.19.3). */
+export const itemShown = (item: ReceiptItem) => item.yours || item.plain || item.name
 
 export interface Receipt {
   shop: string

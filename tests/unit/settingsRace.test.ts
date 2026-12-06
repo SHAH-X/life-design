@@ -63,7 +63,7 @@ describe('settings that are lists keep every choice made at once', () => {
   })
 
   it('what you would buy again', async () => {
-    const mark = (name: string) => markItem({ keys: [`aldi|${name}`], shop: 'Aldi', name }, { mark: 'again', note: '' }, phone)
+    const mark = (name: string) => markItem({ key: `aldi|${name}`, shop: 'Aldi', name }, { mark: 'again', note: '' }, phone)
     await Promise.all([mark('milk'), mark('bread'), mark('eggs')])
     expect(Object.keys(marksOf(await value(ITEM_MARKS_SETTING))).sort()).toEqual(['aldi|bread', 'aldi|eggs', 'aldi|milk'])
   })
