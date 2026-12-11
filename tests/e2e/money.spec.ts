@@ -1614,10 +1614,11 @@ test('a receipt paid by gift card is never matched to another purchase; one paid
 
 // A gift card is bought at a discount (owner 2026-11-20: "I buy the gift card of 10 GBP at 9.5 GBP and then use the gift card
 // to pay"), so the receipt says £10.00 went on it and the statement shows £9.50: they are matched from both sides.
+// The line has the bank's own code first (owner 2026-12-11).
 test('a receipt paid by gift card is matched to the gift card bought for a little less, from both sides', async ({ page }, testInfo) => {
   const now = new Date(2026, 9, 5, 12, 0)
   await page.clock.setFixedTime(now)
-  const bankLines = [{ id: 'blc', account: 'Example Current', date: '2026-10-01', amount: -950, description: 'BLC GIFTCARD DEMOTOWN', type: 'DEB', balance: null, adds: true, createdAt: 1, updatedAt: 1 }]
+  const bankLines = [{ id: 'blc', account: 'Example Current', date: '2026-10-01', amount: -950, description: 'IAP BLC GIFTCARD DEMOTOWN', type: 'DEB', balance: null, adds: true, createdAt: 1, updatedAt: 1 }]
   const statements = [{ id: 'current', account: 'Example Current', from: '2026-09-01', to: '2026-10-04', lines: 1, createdAt: 1, updatedAt: 1 }]
   const ai = { by: 'Gemini · gemini-test', at: 1, text: 'TESCO\nThing £10.00\nTOTAL £10.00\nGift Card £10.00\nNew Balance £0.00', description: '', receipt: { shop: 'Tesco', date: '2026-10-03', currency: '£', items: [{ name: 'Thing', price: 1000, quantity: 1 }], total: 1000 } }
   const entries = [{ ...freeWriting('e-gift', '', 2, now), photos: [{ id: 'p-gift', text: null, ai }] }]
@@ -1627,8 +1628,8 @@ test('a receipt paid by gift card is matched to the gift card bought for a littl
   // From the payment: what it was spent on.
   await accountView(page, 'Spending')
   await openFold(page, 'Money out')
-  await page.getByRole('region', { name: 'Money out' }).getByRole('button', { name: /^Blc Giftcard Demotown .*£9\.50$/i }).click()
-  const payment = page.getByRole('dialog', { name: /Blc Giftcard Demotown/i })
+  await page.getByRole('region', { name: 'Money out' }).getByRole('button', { name: /^IAP Blc Giftcard Demotown .*£9\.50$/i }).click()
+  const payment = page.getByRole('dialog', { name: /IAP Blc Giftcard Demotown/i })
   await expect(payment).toContainText('Spent on a receipt at Tesco on 3 Oct · £10.00 by gift card')
   await payment.getByRole('button', { name: 'Close', exact: true }).click()
 

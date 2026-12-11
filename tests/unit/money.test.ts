@@ -589,12 +589,14 @@ describe('isGiftCardBuy, giftCardsBefore: gift cards bought through Blue Light C
       line(CURRENT, '2026-10-02', 19, 'BLC GIFTCARD DEMOTOWN'),
       line(CURRENT, '2026-10-03', -12, 'BLACKWELLS BOOKS'),
       line(CURRENT, '2026-10-04', -12, 'PUBLC HOUSE BLC'),
+      line(CURRENT, '2026-11-01', -19.4, 'IAP BLC GIFTCARD DEMOTOWN'),
+      line(CURRENT, '2026-11-02', -12, 'IAP GREENLEAF MARKET'),
     ],
     new Set(),
   )
 
-  it('knows a Blc payment whatever its capitals, and nothing else: not money back, nor a name with blc inside it', () => {
-    expect(lines.map(isGiftCardBuy)).toEqual([true, true, true, false, false, false])
+  it('knows a Blc payment whatever its capitals or the bank’s code before it, and nothing else: not money back, nor a name with blc inside it', () => {
+    expect(lines.map(isGiftCardBuy)).toEqual([true, true, true, false, false, false, true, false])
   })
 
   it('lists the newest up to a day, at most three, from every account', () => {

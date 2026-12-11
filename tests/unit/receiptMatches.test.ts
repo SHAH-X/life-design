@@ -144,6 +144,24 @@ describe('linkGiftCards: a receipt paid by gift card, and the gift card bought f
     expect(linkGiftCards(missing, [paidByCard('r1', '2026-10-05', 10)]).size).toBe(0)
   })
 
+  // Owner, 2026-12-11: a bank that prints its own code first ("IAP BLC …") left both sides unmatched.
+  it('matches a purchase whose line has the bank’s own code before Blc, and it is not a payment with no receipt', () => {
+    const { gift, lines } = link([bank('2026-10-05', -19.4, 'IAP BLC GIFTCARD DEMOTOWN')], [paidByCard('r1', '2026-10-05', 20)])
+    expect(gift.get('r1')?.id).toBe(lines[0]!.id)
+    expect(paymentsWithoutReceipt(lines, new Map(), {}, [paidByCard('r1', '2026-10-05', 20)])).toEqual([])
+  })
+
+  it('gives a purchase to the receipt it fits best, whichever receipt comes first', () => {
+    const both = [paidByCard('bigger', '2026-10-05', 23), paidByCard('fits', '2026-10-05', 20)]
+    for (const receipts of [both, [...both].reverse()]) {
+      const { gift, lines } = link([buy('2026-10-05', -19.4)], receipts)
+      expect([...gift].map(([id, l]) => [id, l.id])).toEqual([['fits', lines[0]!.id]])
+    }
+    // The day it was bought still comes before the closeness of the amounts.
+    const { gift } = link([buy('2026-10-05', -19.4)], [paidByCard('dayBefore', '2026-10-04', 20), paidByCard('sameDay', '2026-10-05', 21)])
+    expect([...gift.keys()]).toEqual(['sameDay'])
+  })
+
   it('looks at what went on the card, not the whole receipt, and ignores a receipt with none or without a printed date', () => {
     const part = paidByCard('part', '2026-10-05', 35, { byGiftCard: 1000 })
     expect(link([buy('2026-10-05', -9.5)], [part]).gift.get('part')).toBeDefined()

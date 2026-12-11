@@ -289,8 +289,11 @@ export function kindOf(line: MoneyLine, chosen: Readonly<Record<string, string>>
 }
 
 /** A gift card bought through Blue Light Card (v0.24.1, owner 2026-11-06: those lines start "Blc" and don't say which
- *  shop's card it was). Still spending: the money left the account when it was bought. */
-export const isGiftCardBuy = (line: Pick<MoneyLine, 'description' | 'amount'>) => line.amount < 0 && /^\s*blc\b/i.test(line.description)
+ *  shop's card it was), or whose bank prints a code of its own first ("IAP BLC …", owner 2026-12-11): "Blc"
+ *  first or after "IAP", or before "gift card" or "shopping card" wherever it is. Still spending: the money left the
+ *  account when it was bought. */
+const GIFT_CARD_BUY = /^\s*(?:iap\s+)?blc\b|\bblc\s+(?:gift|shopping)\s*card\b/i
+export const isGiftCardBuy = (line: Pick<MoneyLine, 'description' | 'amount'>) => line.amount < 0 && GIFT_CARD_BUY.test(line.description)
 
 /** The gift cards bought through Blue Light Card up to a day, newest first, at most `max`: where a receipt paid by gift
  *  card was paid from, as near as the statements can say. */
@@ -308,22 +311,27 @@ const GIFT_CARD_LEAST = 4 / 5
 /** Each receipt paid (wholly or partly) by gift card, with the gift card bought for it (owner 2026-11-20: "if gift card
  *  provides 5% discount, I buy the gift card of 10 GBP at 9.5 GBP and then use the gift card to pay"; "I buy the gift card
  *  on the same day as receipt"): the Blc purchase on its day, or the few days a bank may post it after or before
- *  (`RECEIPT_DAYS`), that cost no more than what went on the card and not far less, the nearest day first. A card bought on
- *  another day is not this receipt's: with its own day's purchase not in the statements, there is none. Each purchase once,
- *  the oldest receipt first; a receipt with no printed date has none (it is not matched by itself either). Keyed by receipt
+ *  (`RECEIPT_DAYS`), that cost no more than what went on the card and not far less. Every receipt is weighed against
+ *  every purchase together: the nearest day first, then the amounts closest for their size, so a receipt never takes a
+ *  purchase that fits another better (owner 2026-12-11). A card bought on another day is not this receipt's: with its own
+ *  day's purchase not in the statements, there is none. Each purchase and each receipt once, the oldest receipt first
+ *  when two fit alike; a receipt with no printed date has none (it is not matched by itself either). Keyed by receipt
  *  id. Nothing about what Money counts changes: the purchase is spending, the receipt only says where it went. */
 export function linkGiftCards(lines: readonly MoneyLine[], receipts: readonly KnownReceipt[]): Map<string, MoneyLine> {
+  const buys = lines.filter((l) => isGiftCardBuy(l) && !l.moving)
+  const pairs = receipts
+    .filter((r) => r.dated && (r.byGiftCard ?? 0) > 0 && (!r.currency || r.currency === '£'))
+    .flatMap((receipt) => {
+      const spent = receipt.byGiftCard!
+      return buys
+        .map((buy) => ({ receipt, buy, apart: Math.abs(dayNumber(receipt.date) - dayNumber(buy.date)), cost: -buy.amount / spent }))
+        .filter(({ apart, cost }) => cost <= 1 && cost >= GIFT_CARD_LEAST && apart <= RECEIPT_DAYS)
+    })
+    .sort((a, b) => a.apart - b.apart || b.cost - a.cost || a.receipt.date.localeCompare(b.receipt.date))
   const taken = new Set<string>()
   const found = new Map<string, MoneyLine>()
-  const buys = lines.filter((l) => isGiftCardBuy(l) && !l.moving)
-  for (const receipt of [...receipts].filter((r) => r.dated && (r.byGiftCard ?? 0) > 0).sort((a, b) => a.date.localeCompare(b.date))) {
-    if (receipt.currency && receipt.currency !== '£') continue
-    const spent = receipt.byGiftCard!
-    const apart = (l: MoneyLine) => Math.abs(dayNumber(receipt.date) - dayNumber(l.date))
-    const buy = buys
-      .filter((l) => !taken.has(l.id) && -l.amount <= spent && -l.amount >= spent * GIFT_CARD_LEAST && apart(l) <= RECEIPT_DAYS)
-      .sort((a, b) => apart(a) - apart(b) || a.amount - b.amount)[0]
-    if (!buy) continue
+  for (const { receipt, buy } of pairs) {
+    if (found.has(receipt.id) || taken.has(buy.id)) continue
     taken.add(buy.id)
     found.set(receipt.id, buy)
   }
