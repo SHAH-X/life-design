@@ -7,7 +7,7 @@ import type { Bill, BillEvery, Budget } from '../db/types'
 import { addDays, addMonths } from '../lib/dates'
 import { money } from '../lib/money'
 import type { IcsEvent } from '../reminders/ics'
-import { type MoneyLine, PAYMENT_KINDS, type Regular } from './money'
+import { isTo, type MoneyLine, PAYMENT_KINDS, type Regular } from './money'
 
 export const EVERY_WORDS: Record<BillEvery, string> = { week: 'every week', month: 'every month', quarter: 'every 3 months', year: 'every year' }
 
@@ -68,9 +68,12 @@ export function renewalIn(bill: Pick<Bill, 'renewal'>, today: string): number | 
  *  what you listed. Money moved and money in are left out. Null for a bill with no payee, or one never paid. */
 export function paidAgainst(bill: Pick<Bill, 'payee' | 'amount'>, lines: readonly MoneyLine[]): { date: string; amount: number; differs: boolean } | null {
   if (!bill.payee) return null
-  const paid = lines.filter((l) => l.payee.key === bill.payee && l.amount < 0 && !l.moving).sort((a, b) => b.date.localeCompare(a.date))[0]
+  const paid = lines.filter((l) => isTo(l, bill.payee!) && l.amount < 0 && !l.moving).sort((a, b) => b.date.localeCompare(a.date))[0]
   return paid ? { date: paid.date, amount: -paid.amount, differs: -paid.amount !== bill.amount } : null
 }
+
+/** Whether a regular payment is on your list already: a bill is linked to its payee. */
+export const isListed = (bills: readonly Pick<Bill, 'payee'>[], r: Regular): boolean => bills.some((b) => b.payee && (r.payee.key === b.payee || r.lines.some((l) => isTo(l, b.payee!))))
 
 /** A regular payment found in the statements, as the start of a bill: yours to change and keep. */
 export function draftFromRegular(r: Regular): Pick<Bill, 'name' | 'kind' | 'amount' | 'every' | 'next' | 'renewal' | 'method' | 'notes' | 'payee'> {

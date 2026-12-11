@@ -25,7 +25,7 @@ import {
   unmatchReceiptPayment,
 } from '../../db/statements'
 import { investingMonths } from '../../domain/investing'
-import { cardAccountOf, classify, forNamesOf, giftCardsBefore, isGiftCardBuy, kindOf, labelsOf, linkGiftCards, linkReceipts, mayBeOwn, type MoneyLine, moneyMonth, nameOf, type Payee, type PayeeGroup, paymentsWithoutReceipt, type ReceiptOutcome, receiptOutcomes, receiptPaymentCandidates, suggestedPeople, withFor } from '../../domain/money'
+import { cardAccountOf, classify, forNamesOf, giftCardsBefore, isGiftCardBuy, kindOf, labelsOf, linkGiftCards, linkReceipts, mayBeOwn, type MoneyLine, moneyMonth, nameOf, type Payee, type PayeeGroup, paymentsWithoutReceipt, type ReceiptOutcome, receiptOutcomes, receiptPaymentCandidates, savedFor, suggestedPeople, withFor } from '../../domain/money'
 import { notReadYet } from '../../domain/aiReading'
 import { approvalOf, inWords, ITEM_NAMES_SETTING, type KnownReceipt, money, onCard, receiptsAndCopies, rememberedKindsOf, rememberedNamesOf, shoppingMonth, shoppingMonths } from '../../domain/shopping'
 import { productViews } from '../../domain/products'
@@ -396,7 +396,7 @@ export function MoneyScreen({ sub, legacyView }: { sub: string | null; legacyVie
             current={whoFor.forWho ?? ''}
             names={forNames}
             suggestions={forSuggestions}
-            scopes={{ payee: whoFor.payee.name, all: whoFor.payee.key in payeeFor && !(whoFor.id in paymentFor) }}
+            scopes={{ payee: whoFor.payee.name, all: savedFor(payeeFor, whoFor.payee) !== undefined && !(whoFor.id in paymentFor) }}
             onFile={(who, scope) => filePayment(whoFor.id, whoFor.payee.key, who, scope)}
             onClose={() => setWhoFor(null)}
           />
@@ -405,7 +405,7 @@ export function MoneyScreen({ sub, legacyView }: { sub: string | null; legacyVie
           <KindSheet
             payeeKey={kindFor.payee.key}
             payee={kindFor.payee.name}
-            chosen={kinds[kindFor.payee.key] ?? null}
+            chosen={savedFor(kinds, kindFor.payee) ?? null}
             guess={kindOf(kindFor.lines[0]!, {})}
             onClose={() => setKindFor(null)}
           />

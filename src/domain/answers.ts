@@ -6,12 +6,13 @@
 import type { Bill, DocumentRecord, StatementRecord } from '../db/types'
 import { addDays, addMonths, dayMonth, monthName, monthYear, shortDayMonth } from '../lib/dates'
 import { money } from '../lib/money'
-import { billsTotal, dueSoon, EVERY_WORDS, nextPayment, renewalIn, yearOf } from './bills'
+import { billsTotal, dueSoon, EVERY_WORDS, isListed, nextPayment, renewalIn, yearOf } from './bills'
 import { KIND_WORDS, needsLook } from './documents'
 import {
   type KindGroup,
   type MoneyLine,
   type Regular,
+  savedFor,
   monthCoverage,
   moneyMonth,
   NOT_SORTED,
@@ -188,7 +189,7 @@ export function costChange(d: AnswerData, kind: string, count = 6): QuickAnswer 
   const note = now && before ? `${monthName(now.month)} is ${pounds(Math.abs(now.total - before.total))} ${now.total >= before.total ? 'more' : 'less'} than ${monthName(before.month)}.` : undefined
   const estimate = now && now.total > 0 ? `At ${monthName(now.month)}’s amount, a year of it would come to ${pounds(now.total * 12)} (12 × ${pounds(now.total)}). Nothing says it will stay there.` : undefined
   const look = regularPayments(d.lines, last, d.today)
-    .filter((r) => r.changed && r.lines.some((l) => (d.kinds[l.payee.key] ?? kindOfName(d, l)) === kind))
+    .filter((r) => r.changed && r.lines.some((l) => (savedFor(d.kinds, l.payee) ?? kindOfName(d, l)) === kind))
     .map((r) => ({ text: `${titleCaseShouted(r.payee.name)} is a regular payment that went ${r.changed!.to >= r.changed!.from ? 'up' : 'down'} by ${pounds(Math.abs(r.changed!.to - r.changed!.from))} a ${r.every} on ${dayMonth(r.changed!.date)}.` }))
     .filter((_, i) => i < 3)
   return { ...base, caveats, facts: [{ rows, note }], estimate, look }
@@ -202,8 +203,7 @@ function kindOfName(d: AnswerData, l: MoneyLine): string | null {
 
 /** The payments you pay regularly that are not on your list of bills. */
 function unlisted(d: AnswerData): Regular[] {
-  const listed = new Set(d.bills.flatMap((b) => (b.payee ? [b.payee] : [])))
-  return regularPayments(d.lines, d.today.slice(0, 7), d.today).filter((r) => !listed.has(r.payee.key))
+  return regularPayments(d.lines, d.today.slice(0, 7), d.today).filter((r) => !isListed(d.bills, r))
 }
 
 const everyWord = (r: Regular) => (r.every === 'month' ? 'every month' : 'every week')

@@ -1628,8 +1628,8 @@ test('a receipt paid by gift card is matched to the gift card bought for a littl
   // From the payment: what it was spent on.
   await accountView(page, 'Spending')
   await openFold(page, 'Money out')
-  await page.getByRole('region', { name: 'Money out' }).getByRole('button', { name: /^IAP Blc Giftcard Demotown .*£9\.50$/i }).click()
-  const payment = page.getByRole('dialog', { name: /IAP Blc Giftcard Demotown/i })
+  await page.getByRole('region', { name: 'Money out' }).getByRole('button', { name: /^Blc Giftcard Demotown .*£9\.50$/i }).click()
+  const payment = page.getByRole('dialog', { name: /^Blc Giftcard Demotown/i })
   await expect(payment).toContainText('Spent on a receipt at Tesco on 3 Oct · £10.00 by gift card')
   await payment.getByRole('button', { name: 'Close', exact: true }).click()
 

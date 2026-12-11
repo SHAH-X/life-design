@@ -3,6 +3,7 @@
 // date, amount, printed balance and description are; two alike lines on one day both stay (their balances differ, or,
 // with none printed, as many as one statement has).
 import type { StatementAccount, StatementLine } from '../domain/statements'
+import { keyNow } from '../domain/money'
 import { db as defaultDb, type LifeDesignDB } from './db'
 import { changeSetting, setSetting } from './repo'
 import type { BankLine } from './types'
@@ -59,8 +60,13 @@ export const OWN_PAYEES = 'ownPayees'
 export const ownPayeesOf = (setting: { value: unknown } | undefined): string[] =>
   Array.isArray(setting?.value) ? setting.value.filter((key): key is string => typeof key === 'string') : []
 
+/** What's saved by payee without this payee's: under its key, and under any it had while a bank's own code was in its name
+ *  ("iap asda sometown", before v0.64.2), so what you say now is never undone by what you said then. */
+const without = (saved: Readonly<Record<string, string>>, key: string): Record<string, string> =>
+  Object.fromEntries(Object.entries(saved).filter(([k]) => k !== key && keyNow(k) !== key))
+
 export async function markOwnPayee(key: string, own: boolean, database: LifeDesignDB = defaultDb): Promise<void> {
-  await changeSetting(OWN_PAYEES, (row) => (own ? [...new Set([...ownPayeesOf(row), key])] : ownPayeesOf(row).filter((k) => k !== key)), database)
+  await changeSetting(OWN_PAYEES, (row) => (own ? [...new Set([...ownPayeesOf(row), key])] : ownPayeesOf(row).filter((k) => k !== key && keyNow(k) !== key)), database)
 }
 
 /** The names you gave your accounts (owner, 2026-10-26), by the account as its statement names it: a setting, so it's
@@ -111,7 +117,7 @@ export async function namePayee(key: string, name: string, database: LifeDesignD
   await changeSetting(
     PAYEE_NAMES,
     (row) => {
-      const { [key]: _, ...rest } = accountNamesOf(row)
+      const rest = without(accountNamesOf(row), key)
       return name.trim() ? { ...rest, [key]: name.trim() } : rest
     },
     database,
@@ -160,11 +166,13 @@ export async function filePayment(lineId: string, payeeKey: string, who: string,
     const payees = accountNamesOf(await database.settings.get(PAYEE_FOR))
     const { [lineId]: _, ...others } = accountNamesOf(await database.settings.get(PAYMENT_FOR))
     if (scope === 'all') {
-      const { [payeeKey]: __, ...rest } = payees
+      const rest = without(payees, payeeKey)
       await setSetting(PAYEE_FOR, name ? { ...rest, [payeeKey]: name } : rest, database)
       await setSetting(PAYMENT_FOR, others, database)
     } else {
-      await setSetting(PAYMENT_FOR, name === (payees[payeeKey] ?? '') ? others : { ...others, [lineId]: name }, database)
+      // A name saved under the payee's older key may be this payment's: then what is said here is always kept.
+      const older = Object.keys(payees).some((k) => k !== payeeKey && keyNow(k) === payeeKey)
+      await setSetting(PAYMENT_FOR, !older && name === (payees[payeeKey] ?? '') ? others : { ...others, [lineId]: name }, database)
     }
   })
 }
@@ -196,7 +204,7 @@ export async function setPayeeKind(key: string, kind: string | null, database: L
   await changeSetting(
     PAYEE_KINDS,
     (row) => {
-      const { [key]: _, ...rest } = accountNamesOf(row)
+      const rest = without(accountNamesOf(row), key)
       return kind ? { ...rest, [key]: kind } : rest
     },
     database,

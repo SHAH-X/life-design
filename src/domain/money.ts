@@ -17,7 +17,27 @@ export interface Payee {
   name: string
   /** Original printed name before any owner renaming. */
   original?: string
+  /** What its key was while a bank's own code was in its name ("iap asda sometown", before v0.64.2): what you said about it
+   *  then is saved under this, and still holds for these payments (`savedFor`). */
+  was?: string
 }
+
+/** A bank's own code before the shop's name (M&S Bank's "IAP ASDA …", owner 2026-12-11): no part of the name. */
+const BANK_CODE = /^iap\s+(?=\S)/i
+
+/** The key a saved payee has now: "iap asda sometown" is "asda". */
+export const keyNow = (key: string): string => {
+  const name = key.replace(BANK_CODE, '')
+  return name === key ? key : (chainOf(name)?.key ?? name)
+}
+
+/** What you saved for a payee: under its key from before v0.64.2 first, as it was said about these payments alone; saving
+ *  anew takes that away (src/db/statements.ts). */
+export const savedFor = (saved: Readonly<Record<string, string>>, payee: Payee): string | undefined =>
+  payee.was !== undefined && Object.hasOwn(saved, payee.was) ? saved[payee.was] : Object.hasOwn(saved, payee.key) ? saved[payee.key] : undefined
+
+/** Whether a payment is to the payee with this key, as it is now or was saved. */
+export const isTo = (line: Pick<MoneyLine, 'payee'>, key: string): boolean => line.payee.key === key || line.payee.was === key
 
 /** Why a line is money moved, not money in or out. */
 export type Moving = 'flex' | 'pot' | 'between' | 'own'
@@ -40,7 +60,7 @@ export const NOBODY = 'Nobody in particular'
  *  one (`PAYEE_FOR`, `PAYMENT_FOR` in src/db/statements.ts). A payment is still to its payee, so nothing else moves. */
 export function withFor(lines: readonly MoneyLine[], payeeFor: Readonly<Record<string, string>>, paymentFor: Readonly<Record<string, string>>): MoneyLine[] {
   return lines.map((line) => {
-    const who = line.id in paymentFor ? paymentFor[line.id]! : (payeeFor[line.payee.key] ?? '')
+    const who = line.id in paymentFor ? paymentFor[line.id]! : (savedFor(payeeFor, line.payee) ?? '')
     return who ? { ...line, forWho: who } : line
   })
 }
@@ -104,9 +124,9 @@ export function titleCaseShouted(name: string): string {
 }
 
 /** "EXAMPLE SOFTWARE DUBLIN IRL Amount: USD -5.00. …" is Example Software Dublin; "Example Gym (Faster Payments)
- *  Reference: …" is Example Gym; "TESCO SOMETOWN GBR" is Tesco. */
+ *  Reference: …" is Example Gym; "TESCO SOMETOWN GBR" is Tesco, and "IAP TESCO SOMETOWN" too. */
 export function payeeOf(description: string): Payee {
-  const name = description
+  const printed = description
     .replace(REFUND_NOTE, '')
     .replace(REFUND, '')
     .replace(/\s*Amount:\s.*$/i, '')
@@ -116,8 +136,9 @@ export function payeeOf(description: string): Payee {
     .trim()
     .replace(COUNTRY, '')
     .trim()
+  const name = printed.replace(BANK_CODE, '')
   const chain = chainOf(name)
-  return chain ? { key: chain.key, name: chain.name } : { key: name.toLowerCase(), name: titleCaseShouted(name) }
+  return { ...(chain ? { key: chain.key, name: chain.name } : { key: name.toLowerCase(), name: titleCaseShouted(name) }), ...(name === printed ? {} : { was: printed.toLowerCase() }) }
 }
 
 function movingOf(line: BankLine, payee: Payee, own: ReadonlySet<string>): Moving | null {
@@ -130,7 +151,7 @@ function movingOf(line: BankLine, payee: Payee, own: ReadonlySet<string>): Movin
   if (/\bmoved to flex$/.test(words) || /^you paid (?:early|extra)\b/.test(words)) return 'flex'
   if (line.account.endsWith(' pot')) return /\binterest\b/.test(words) ? null : 'pot'
   if (/^transfer (?:from|to) pot\b/.test(words)) return 'pot'
-  if (own.has(payee.key)) return 'own'
+  if (own.has(payee.key) || (payee.was !== undefined && own.has(payee.was))) return 'own'
   return null
 }
 
@@ -187,8 +208,9 @@ const TRANSFER_DAYS = 3
 export function classify(lines: readonly BankLine[], own: ReadonlySet<string>, named: Readonly<Record<string, string>> = {}, labels: Readonly<Record<string, string>> = {}): MoneyLine[] {
   const classed = lines.map((line): MoneyLine => {
     const printed = payeeOf(line.description)
-    const isRenamed = Boolean(named[printed.key] && named[printed.key] !== printed.name)
-    const payee: Payee = isRenamed ? { ...printed, name: named[printed.key]!, original: printed.name } : printed
+    // A name from before v0.64.2 is the shop's, on every payment to it alike; a chain goes by its own.
+    const yours = named[printed.key] ?? (chainOf(printed.name) ? undefined : named[`iap ${printed.key}`])
+    const payee: Payee = yours && yours !== printed.name ? { ...printed, name: yours, original: printed.name } : printed
     return { ...line, payee, moving: movingOf(line, payee, own), refund: false, ...(labels[line.id] ? { label: labels[line.id]! } : {}) }
   })
   const apart = (a: MoneyLine, b: MoneyLine) => Math.abs(dayNumber(a.date) - dayNumber(b.date))
@@ -281,7 +303,7 @@ const GUESSES: [PaymentKind, RegExp][] = [
 /** What a payment was for: the kind you chose for its payee, else a guess (a supermarket chain is groceries), else
  *  null. */
 export function kindOf(line: MoneyLine, chosen: Readonly<Record<string, string>>): string | null {
-  const yours = chosen[line.payee.key]
+  const yours = savedFor(chosen, line.payee)
   if (yours) return yours
   const guess = GUESSES.find(([, words]) => words.test(line.description))?.[0]
   if (guess) return guess

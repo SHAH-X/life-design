@@ -3,7 +3,7 @@ import { useId, useState } from 'react'
 import { type BillDraft, removeBill, saveBill, setBudget } from '../../db/bills'
 import { db } from '../../db/db'
 import type { Bill, BillEvery, StatementRecord } from '../../db/types'
-import { billEvents, billsTotal, budgetRows, draftFromRegular, dueSoon, EVERY_WORDS, nextPayment, paidAgainst, renewalIn } from '../../domain/bills'
+import { billEvents, billsTotal, budgetRows, draftFromRegular, dueSoon, EVERY_WORDS, isListed, nextPayment, paidAgainst, renewalIn } from '../../domain/bills'
 import { type MoneyLine, monthCoverage, PAYMENT_KINDS, regularPayments, titleCaseShouted } from '../../domain/money'
 import { monthYear, shortDayMonth } from '../../lib/dates'
 import { amountField, money, parseMoney } from '../../lib/money'
@@ -63,9 +63,8 @@ function BillsSheet(props: {
   const [budgeting, setBudgeting] = useState<string | 'new' | null>(null)
   const total = billsTotal(bills)
   const sorted = [...bills].sort((a, b) => nextPayment(a, today).localeCompare(nextPayment(b, today)) || a.name.localeCompare(b.name))
-  const kept = new Set(bills.flatMap((b) => (b.payee ? [b.payee] : [])))
   // The regular payments as of today, whatever month is open (the same list Ask's answer uses).
-  const offered = regularPayments(lines, today.slice(0, 7), today).filter((r) => !kept.has(r.payee.key))
+  const offered = regularPayments(lines, today.slice(0, 7), today).filter((r) => !isListed(bills, r))
   const budget = budgetRows(budgets.map((b) => ({ ...b, createdAt: 0, updatedAt: 0 })), kindSpend)
   // What the month's statements leave unsaid (audit 2026-11-23): a month no statement reaches is not £0 spent, and one still going or with a
   // statement missing is only what the statements show.
@@ -181,13 +180,13 @@ function BillsSheet(props: {
           + Set a budget
         </button>
       </Dialog>
-      {editing ? <BillEditor key={editing.id ?? 'new'} id={editing.id} draft={editing.draft} payees={regularPayments(lines, today.slice(0, 7), today).map((r) => ({ key: r.payee.key, name: titleCaseShouted(r.payee.name) }))} onClose={() => setEditing(null)} /> : null}
+      {editing ? <BillEditor key={editing.id ?? 'new'} id={editing.id} draft={editing.draft} payees={regularPayments(lines, today.slice(0, 7), today).map((r) => ({ key: r.payee.key, was: r.lines.flatMap((l) => l.payee.was ?? []), name: titleCaseShouted(r.payee.name) }))} onClose={() => setEditing(null)} /> : null}
       {budgeting ? <BudgetEditor kind={budgeting === 'new' ? null : budgeting} taken={budgets.map((b) => b.kind)} current={budgets.find((b) => b.kind === budgeting)?.amount ?? null} onClose={() => setBudgeting(null)} /> : null}
     </>
   )
 }
 
-function BillEditor({ id, draft, payees, onClose }: { id: string | null; draft: BillDraft; payees: readonly { key: string; name: string }[]; onClose: () => void }) {
+function BillEditor({ id, draft, payees, onClose }: { id: string | null; draft: BillDraft; payees: readonly { key: string; was: readonly string[]; name: string }[]; onClose: () => void }) {
   const [name, setName] = useState(draft.name)
   const [kind, setKind] = useState(draft.kind)
   const [amount, setAmount] = useState(draft.amount ? amountField(draft.amount) : '')
@@ -196,7 +195,7 @@ function BillEditor({ id, draft, payees, onClose }: { id: string | null; draft: 
   const [renewal, setRenewal] = useState(draft.renewal ?? '')
   const [method, setMethod] = useState(draft.method)
   const [notes, setNotes] = useState(draft.notes)
-  const [payee, setPayee] = useState(draft.payee ?? '')
+  const [payee, setPayee] = useState(payees.find((p) => draft.payee && p.was.includes(draft.payee))?.key ?? draft.payee ?? '')
   const [problem, setProblem] = useState<string | null>(null)
   const [sure, setSure] = useState(false)
   const everyId = useId()
