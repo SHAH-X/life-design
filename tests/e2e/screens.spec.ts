@@ -107,6 +107,13 @@ for (const scheme of ['light'] as const) {
       await look(page, at('entry-saved'))
       await sheet.getByRole('button', { name: 'Done', exact: true }).click()
       await look(page, at('today'))
+      // The to-do list (v0.67): its sheet with the keyboard up, then Today with one on it.
+      await page.getByRole('button', { name: '+ Something to do' }).click()
+      const toDo = page.getByRole('dialog', { name: 'Something to do' })
+      await lookWithKeyboard(page, at('todo-add'), toDo.getByLabel(/^What needs doing/))
+      await toDo.getByLabel(/^What needs doing/).fill('Call the dentist')
+      await toDo.getByRole('button', { name: 'Add', exact: true }).click()
+      await look(page, at('today-todo'))
       await page.getByRole('button', { name: 'Previous day' }).click()
       await expect(page.getByRole('heading', { name: 'Yesterday' })).toBeVisible()
       await look(page, at('today-yesterday'))
@@ -138,7 +145,7 @@ for (const scheme of ['light'] as const) {
       for (const [route, heading] of [
         ['entries', 'Logs'],
         ['insights', 'Insights'],
-        ['insights/steps', 'Next steps'],
+        ['insights/steps', 'To do'],
         ['insights/review', 'Review a period'],
         ['insights/learning', "What you're learning"],
         ['insights/weeks', 'Earlier weeks'],

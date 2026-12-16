@@ -26,7 +26,7 @@ const BUDGETS = {
   // your ideas (its title, range choices and Draw), which went in at v0.23.0 without the budget being raised, so this test
   // had failed since.
   'Insights, the fictional week and 30 days': 236,
-  'Insights → Next steps (empty)': 30,
+  'Insights → To do (empty)': 30,
   'Insights → Review a period, this week': 60, // v0.12: the period, what's in it, the two ways
   "Insights → What you're learning": 30, // v0.13
   'Insights → Earlier weeks': 30, // v0.13
@@ -98,8 +98,8 @@ test('every main screen stays within its word budget', async ({ page }, testInfo
   await expect(page.getByRole('heading', { level: 1, name: 'Insights' })).toBeVisible()
   await measure('Insights, the fictional week and 30 days', main)
   await page.goto('./#/insights/steps')
-  await expect(page.getByRole('heading', { level: 1, name: 'Next steps' })).toBeVisible()
-  await measure('Insights → Next steps (empty)', main)
+  await expect(page.getByRole('heading', { level: 1, name: 'To do' })).toBeVisible()
+  await measure('Insights → To do (empty)', main)
   await page.goto('./#/insights/review')
   await expect(page.getByRole('heading', { level: 1, name: 'Review a period' })).toBeVisible()
   await measure('Insights → Review a period, this week', main)

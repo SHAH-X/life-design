@@ -1,4 +1,5 @@
 import type { OwnWord } from '../domain/feelings'
+import { splitToDos } from '../domain/steps'
 import type { Energy, Engagement } from '../domain/scales'
 import { type DayPart, partOfDay, toDateKey } from '../lib/dates'
 import { db as defaultDb, type LifeDesignDB } from './db'
@@ -156,7 +157,7 @@ export async function deleteEntry(id: string, database: LifeDesignDB = defaultDb
 
 /** A new next step: from an entry (its activity comes with it, so it comes back when you write about that again), or by hand. */
 export async function addStep(
-  input: { text: string; when?: string; kind: StepKind; entry?: Pick<Entry, 'id' | 'activity'> },
+  input: { text: string; when?: string; kind: StepKind; due?: string; entry?: Pick<Entry, 'id' | 'activity'> },
   database: LifeDesignDB = defaultDb,
 ): Promise<Step> {
   const now = Date.now()
@@ -171,9 +172,30 @@ export async function addStep(
     createdAt: now,
     updatedAt: now,
     finishedAt: null,
+    ...(input.due ? { due: input.due } : {}),
   }
   await guardWrite(() => database.steps.put(step))
   return step
+}
+
+/** To-dos typed or dictated on Today (v0.67): one for each line, all for the same day or for none. */
+export async function addToDos(text: string, due: string | undefined, database: LifeDesignDB = defaultDb): Promise<void> {
+  const now = Date.now()
+  const steps: Step[] = splitToDos(text).map((line, i) => ({
+    id: crypto.randomUUID(),
+    text: line,
+    when: '',
+    kind: 'once',
+    status: 'active',
+    entryIds: [],
+    activity: '',
+    // Today lists the newest first: a millisecond less for each line keeps them in the order typed.
+    createdAt: now - i,
+    updatedAt: now,
+    finishedAt: null,
+    ...(due ? { due } : {}),
+  }))
+  await guardWrite(() => database.steps.bulkPut(steps))
 }
 
 /** The same step, kept again from another entry ("Same as …"). */
@@ -186,7 +208,8 @@ export async function linkStep(stepId: string, entryId: string, database: LifeDe
   )
 }
 
-export async function updateStep(id: string, patch: Partial<Pick<Step, 'text' | 'when' | 'kind'>>, database: LifeDesignDB = defaultDb): Promise<void> {
+export async function updateStep(id: string, patch: Partial<Pick<Step, 'text' | 'when' | 'kind' | 'due'>>, database: LifeDesignDB = defaultDb): Promise<void> {
+  // `due: undefined` takes the day away: Dexie removes a property set to undefined.
   await guardWrite(() => database.steps.update(id, { ...patch, updatedAt: Date.now() }))
 }
 
@@ -210,7 +233,8 @@ export async function mergeSteps(keepId: string, goneId: string, database: LifeD
     database.transaction('rw', database.steps, async () => {
       const [keep, gone] = await database.steps.bulkGet([keepId, goneId])
       if (!keep || !gone || keepId === goneId) return
-      await database.steps.put({ ...keep, entryIds: [...new Set([...keep.entryIds, ...gone.entryIds])], activity: keep.activity || gone.activity, updatedAt: Date.now() })
+      const due = keep.due ?? gone.due
+      await database.steps.put({ ...keep, ...(due ? { due } : {}), entryIds: [...new Set([...keep.entryIds, ...gone.entryIds])], activity: keep.activity || gone.activity, updatedAt: Date.now() })
       await database.steps.delete(goneId)
     }),
   )

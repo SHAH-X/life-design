@@ -4,6 +4,7 @@
 // again: nothing nags on a schedule, and nothing asks to be ticked daily (habits form from a steady cue; a missed
 // day doesn't undo them, Lally 2010).
 import type { IntentionKind, Step, StepKind, StepStatus } from '../db/types'
+import { addDays, shortDay, toDateKey } from '../lib/dates'
 import { intentionLabel } from './intentions'
 
 /** "Do it again" and "Make time for…" carry on; trying something or exploring a question is done once. */
@@ -114,5 +115,40 @@ export function stepsForActivity(steps: readonly Step[], activity: string): Step
 export const STALE_DAYS = 28
 
 export function isStale(step: Step, now: number): boolean {
+  // One whose day is still to come is waiting for it, not forgotten.
+  if (step.due && step.due >= toDateKey(new Date(now))) return false
   return step.status === 'active' && now - step.updatedAt > STALE_DAYS * 86_400_000
+}
+
+// The to-do list on Today (v0.67, owner): typed or dictated, one to-do a line. No alerts, repeats or priorities, and
+// nothing counts what was missed (DECISIONS, "Never").
+
+/** A list mark at the start of a line ("- ", "• "), which isn't part of the to-do. */
+const LIST_MARK = /^[-*•○]\s+/
+
+export function splitToDos(text: string): string[] {
+  return text
+    .split(/\r?\n/)
+    .map((line) => line.trim().replace(LIST_MARK, '').trim())
+    .filter((line) => line !== '')
+}
+
+/** How many Today shows. */
+export const TODAY_LIMIT = 3
+
+/**
+ * What Today shows: up to three one-off to-dos, those due today or earlier first (the oldest day first), then those
+ * with no day (the newest first). Later days wait in the whole list. `total` counts every one-off still to do.
+ */
+export function toDosForToday(steps: readonly Step[], today: string): { shown: Step[]; total: number } {
+  const open = steps.filter((s) => s.status === 'active' && s.kind === 'once')
+  const due = open.filter((s) => s.due && s.due <= today).sort((a, b) => a.due!.localeCompare(b.due!) || b.createdAt - a.createdAt)
+  const anyDay = open.filter((s) => !s.due).sort((a, b) => b.createdAt - a.createdAt)
+  return { shown: [...due, ...anyDay].slice(0, TODAY_LIMIT), total: open.length }
+}
+
+export function dayLabel(due: string, today: string): string {
+  if (due === today) return 'Today'
+  if (due === addDays(today, 1)) return 'Tomorrow'
+  return shortDay(due)
 }

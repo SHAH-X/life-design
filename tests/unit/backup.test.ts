@@ -566,7 +566,7 @@ describe('backup and restore', () => {
     // v0.19.2 added Clothes and shoes and format 10; v0.20.37 added Baby and toddler and format 12 (v0.23's maps of
     // your ideas took 13, v0.36.0's Trading 212 lines 14 and v0.53.0's receipt approval 15 v0.54.0's audit log 16 and v0.55.0's products 17 and v0.56.0's bills and budgets 18 and v0.57.0's documents 19 and v0.65.0's payments you noted 20). A new kind: raise the format,
     // then both numbers here.
-    expect({ format: BACKUP_SCHEMA_VERSION, kinds: ITEM_KINDS.length }).toEqual({ format: 20, kinds: 14 })
+    expect({ format: BACKUP_SCHEMA_VERSION, kinds: ITEM_KINDS.length }).toEqual({ format: 21, kinds: 14 })
   })
 
   it('recognises locked backups, v1 files and everything else', async () => {
@@ -624,7 +624,7 @@ describe('backup and restore', () => {
     const noted = { id: 'n1', date: '2026-10-05', amount: 450, name: 'Coffee', kind: 'Eating out', account: 'Example ···1234', forWho: 'Sam', matched: 'l1', notThese: ['l2'], sameAs: null, notSame: ['r9'], createdAt: 5, updatedAt: 6 }
     await phone.noted.put(noted)
     const backup = await createBackup(phone)
-    expect(backup.schemaVersion).toBe(20)
+    expect(backup.schemaVersion).toBe(BACKUP_SCHEMA_VERSION)
     expect(backup.data.noted).toEqual([noted])
     const detected = detectFile(JSON.stringify(backup))
     if (detected.format !== 'backup') throw new Error('expected a backup')

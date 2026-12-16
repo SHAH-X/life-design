@@ -58,7 +58,7 @@ export type StepKind = 'once' | 'ongoing'
 /** Working on it, done (once), or stopped. */
 export type StepStatus = 'active' | 'done' | 'stopped'
 
-/** A next step you decided to do or try (v0.11: a list you can manage, in Insights → Next steps). */
+/** A to-do: a next step you decided to do or try (v0.11), or one added on Today (v0.67). Managed in Insights → To do. */
 export interface Step {
   id: string
   text: string
@@ -74,6 +74,8 @@ export interface Step {
   updatedAt: number
   /** When it was finished (done or stopped); null while you're working on it. */
   finishedAt: number | null
+  /** The day it's for, as YYYY-MM-DD (v0.67); left out when it has none. */
+  due?: string
 }
 
 /** One journal entry: an activity (Good Time Journal) or free writing. */
@@ -743,7 +745,7 @@ export const TABLE_LABELS: Record<TableName, string> = {
   planVersions: 'Earlier versions of plans',
   views: 'Workview & Lifeview',
   weeks: 'Weekly notes',
-  steps: 'Next steps',
+  steps: 'To-dos',
   aiReviews: 'AI reviews',
   reviews: 'Reviews',
   settings: 'Settings',

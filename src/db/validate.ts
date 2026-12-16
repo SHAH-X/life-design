@@ -464,6 +464,7 @@ export function isStep(x: unknown): x is Step {
     isOneOf(['active', 'done', 'stopped'])(x.status) &&
     isStrList(x.entryIds) &&
     isStr(x.activity) &&
+    isOptional(x.due, isDateKey) &&
     (x.finishedAt === null || isNum(x.finishedAt)) &&
     hasTimes(x)
   )

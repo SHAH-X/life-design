@@ -145,7 +145,7 @@ export function buildReviewPackage(data: ReviewData, period: Period, focus: stri
     for (const a of answers.filter((a) => a.date === date)) out.push(`- ${a.question} ${a.text.trim().replace(/\n+/g, ' / ')}`)
   }
   if (steps.length) {
-    out.push('', '## Next steps')
+    out.push('', '## To do')
     for (const s of steps) {
       const how = s.kind === 'once' ? 'once' : 'ongoing'
       out.push(s.status === 'active' ? `- Working on: ${stepLine(s)} (${how})` : `- ${s.status === 'done' ? 'Done' : 'Stopped'}: ${stepLine(s)} (${how})`)

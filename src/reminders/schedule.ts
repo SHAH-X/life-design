@@ -129,7 +129,7 @@ const DETAILS: Record<ReminderKind, { title: string; name: string; summary: stri
     name: 'Life Design: look back',
     summary: 'Life Design: your week',
     description:
-      'Your week, put together for you in Insights: what gave you energy, what took it, and your next steps. Open Life Design from your Home Screen.',
+      'Your week, put together for you in Insights: what gave you energy, what took it, and your to-dos. Open Life Design from your Home Screen.',
     screen: 'insights',
     alarm: 'Time to look back at your week',
   },

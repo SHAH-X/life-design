@@ -2,7 +2,7 @@ import { useId, useState } from 'react'
 import { useUndo } from '../../app/undo'
 import { addStep, deleteStep, mergeSteps, restoreStep, setStepStatus, updateStep } from '../../db/repo'
 import type { Entry, Step, StepKind } from '../../db/types'
-import { findLookAlike, isStale, lookAlikePairs, stepLine } from '../../domain/steps'
+import { dayLabel, findLookAlike, isStale, lookAlikePairs, stepLine } from '../../domain/steps'
 import { shortDate } from '../../lib/dates'
 import { hashFor } from '../../lib/route'
 import { Dialog } from '../../ui/Dialog'
@@ -11,10 +11,12 @@ import { SwipeRow } from '../../ui/SwipeRow'
 import { useEntryTitle } from '../areas/AreasProvider'
 import { Evidence } from './Evidence'
 import { Icon } from '../../ui/Icon'
+import { DayField } from '../today/DayField'
+import { useToday } from '../today/useToday'
 import { BackLink } from '../../ui/BackLink'
 
-// Next steps you can manage (v0.11, owner: "a separate section … where I can see and manage them"). See
-// src/domain/steps.ts for why they work the way they do.
+// Next steps you can manage (v0.11, owner: "a separate section … where I can see and manage them"), shown as "To do"
+// since v0.67, when Today got a to-do list of its own (ToDos.tsx). See src/domain/steps.ts for why they work this way.
 
 export const KIND_LABELS: Record<StepKind, string> = { once: 'Once', ongoing: 'Ongoing' }
 
@@ -26,7 +28,7 @@ export function NextStepsCard({ steps }: { steps: readonly Step[] }) {
   const working = steps.filter((s) => s.status === 'active').sort(byRecent)
   return (
     <section className="card week-card" aria-labelledby={headingId}>
-      <h3 id={headingId}>Next steps</h3>
+      <h3 id={headingId}>To do</h3>
       {working.length ? (
         <ul className="plain-list compact">
           {working.slice(0, 3).map((s) => (
@@ -39,7 +41,7 @@ export function NextStepsCard({ steps }: { steps: readonly Step[] }) {
         <p className="muted small">What you decide to do after an entry lands here.</p>
       )}
       <a className="small-link" href={hashFor('insights', 'steps')}>
-        All next steps<Icon name="chevron-right" size={16} />
+        All to-dos<Icon name="chevron-right" size={16} />
       </a>
     </section>
   )
@@ -48,11 +50,12 @@ export function NextStepsCard({ steps }: { steps: readonly Step[] }) {
 /** One step in a list: its words (cue first), how often, and where it came from. */
 function StepRow({ step, entries, onOpen }: { step: Step; entries: ReadonlyMap<string, Entry>; onOpen: () => void }) {
   const entryTitle = useEntryTitle()
+  const today = useToday()
   const from = step.entryIds.map((id) => entries.get(id)).find((e): e is Entry => e !== undefined)
   const finished = step.status !== 'active' && step.finishedAt !== null
   const meta = finished
     ? `${step.status === 'done' ? 'Done' : 'Stopped'} ${shortDate(step.finishedAt ?? 0)}`
-    : `${KIND_LABELS[step.kind]}${from ? ` · from ${entryTitle(from)}` : step.entryIds.length === 0 ? ' · added by you' : ''}`
+    : `${step.due ? `${dayLabel(step.due, today)} · ` : ''}${KIND_LABELS[step.kind]}${from ? ` · from ${entryTitle(from)}` : step.entryIds.length === 0 ? ' · added by you' : ''}`
   return (
     <button type="button" className="entry-row step-row" onClick={onOpen}>
       <span className="entry-text">
@@ -64,7 +67,7 @@ function StepRow({ step, entries, onOpen }: { step: Step; entries: ReadonlyMap<s
 }
 
 /**
- * Insights → Next steps: working on, not touched lately, and finished (collapsed). Add one by hand, open one to
+ * Insights → To do: working on, not touched lately, and finished (collapsed). Add one by hand, open one to
  * change it, swipe to delete (with Undo), and merge two that say the same.
  */
 export function NextStepsPage({ steps, entries }: { steps: readonly Step[]; entries: ReadonlyMap<string, Entry> }) {
@@ -79,7 +82,7 @@ export function NextStepsPage({ steps, entries }: { steps: readonly Step[]; entr
 
   const remove = async (step: Step) => {
     await deleteStep(step.id)
-    offerUndo('Next step deleted', () => restoreStep(step))
+    offerUndo('To-do deleted', () => restoreStep(step))
   }
   const row = (step: Step) => (
     <li key={step.id}>
@@ -92,9 +95,9 @@ export function NextStepsPage({ steps, entries }: { steps: readonly Step[]; entr
   return (
     <>
       <BackLink href={hashFor('insights')}>Insights</BackLink>
-      <h1>Next steps</h1>
+      <h1>To do</h1>
       <button type="button" className="primary wide" onClick={() => setEditing('new')}>
-        + Add a next step
+        + Add a to-do
       </button>
 
       {pairs.length ? (
@@ -160,7 +163,7 @@ export function NextStepsPage({ steps, entries }: { steps: readonly Step[]; entr
 }
 
 /** Add a step by hand, or change one: its words, when, how often; finish, take it up again, merge or delete it. */
-function StepSheet({ step, steps, entries, onClose }: { step: Step | null; steps: readonly Step[]; entries: ReadonlyMap<string, Entry>; onClose: () => void }) {
+export function StepSheet({ step, steps, entries, onClose }: { step: Step | null; steps: readonly Step[]; entries: ReadonlyMap<string, Entry>; onClose: () => void }) {
   const textId = useId()
   const whenId = useId()
   const kindId = useId()
@@ -170,6 +173,7 @@ function StepSheet({ step, steps, entries, onClose }: { step: Step | null; steps
   const [when, setWhen] = useState(step?.when ?? '')
   const [kind, setKind] = useState<StepKind>(step?.kind ?? 'once')
   const [same, setSame] = useState<Step | null>(null)
+  const [due, setDue] = useState(step?.due ?? '')
   const others = steps.filter((s) => s.status === 'active' && s.id !== step?.id)
 
   const keepNew = async () => {
@@ -178,11 +182,12 @@ function StepSheet({ step, steps, entries, onClose }: { step: Step | null; steps
       setSame(found)
       return
     }
-    await addStep({ text, when, kind })
+    await addStep({ text, when, kind, due })
     onClose()
   }
   const save = async () => {
-    if (step && (text.trim() !== step.text || when.trim() !== step.when || kind !== step.kind)) await updateStep(step.id, { text: text.trim(), when: when.trim(), kind })
+    if (step && (text.trim() !== step.text || when.trim() !== step.when || kind !== step.kind || due !== (step.due ?? '')))
+      await updateStep(step.id, { text: text.trim(), when: when.trim(), kind, due: due || undefined })
     onClose()
   }
 
@@ -193,7 +198,7 @@ function StepSheet({ step, steps, entries, onClose }: { step: Step | null; steps
   )
 
   return (
-    <Dialog title={step ? 'Next step' : 'New next step'} onClose={onClose} footer={footer}>
+    <Dialog title={step ? 'To-do' : 'New to-do'} onClose={onClose} footer={footer}>
       <label className="question-text" htmlFor={textId}>
         What will you do?
       </label>
@@ -213,6 +218,8 @@ function StepSheet({ step, steps, entries, onClose }: { step: Step | null; steps
         ))}
       </div>
 
+      <DayField value={due} onChange={setDue} />
+
       {same ? (
         <div className="same-as" ref={revealOnMount}>
           <p>Same as “{stepLine(same)}”?</p>
@@ -221,6 +228,7 @@ function StepSheet({ step, steps, entries, onClose }: { step: Step | null; steps
               type="button"
               onClick={() => {
                 void setStepStatus(same.id, 'active')
+                if (due) void updateStep(same.id, { due })
                 onClose()
               }}
             >
@@ -230,7 +238,7 @@ function StepSheet({ step, steps, entries, onClose }: { step: Step | null; steps
               type="button"
               className="link"
               onClick={() => {
-                void addStep({ text, when, kind }).then(onClose)
+                void addStep({ text, when, kind, due }).then(onClose)
               }}
             >
               Different
@@ -273,7 +281,7 @@ function StepSheet({ step, steps, entries, onClose }: { step: Step | null; steps
               type="button"
               className="link danger-text"
               onClick={() => {
-                void deleteStep(step.id).then(() => offerUndo('Next step deleted', () => restoreStep(step)))
+                void deleteStep(step.id).then(() => offerUndo('To-do deleted', () => restoreStep(step)))
                 onClose()
               }}
             >

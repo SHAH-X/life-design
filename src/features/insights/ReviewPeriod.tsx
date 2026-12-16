@@ -89,7 +89,7 @@ export function ReviewPeriod() {
     `${plural(counts.entries, 'entry', 'entries')}${narrowing ? ' about this' : ''} on ${plural(counts.days, 'day')}`,
     counts.smallJoys ? plural(counts.smallJoys, 'small joy') : '',
     counts.answers ? plural(counts.answers, 'evening answer') : '',
-    counts.steps ? plural(counts.steps, 'next step') : '',
+    counts.steps ? plural(counts.steps, 'to-do') : '',
   ].filter(Boolean)
   const fileName = `life-design-${period.start}-to-${period.end}.md`
 

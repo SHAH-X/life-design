@@ -1,15 +1,18 @@
 import { describe, expect, it } from 'vitest'
 import type { Step } from '../../src/db/types'
 import {
+  dayLabel,
   findLookAlike,
   isStale,
   kindFor,
   lookAlike,
   lookAlikePairs,
+  splitToDos,
   STALE_DAYS,
   stepLine,
   stepsForActivity,
   stepsFromIntentions,
+  toDosForToday,
 } from '../../src/domain/steps'
 
 // Next steps you can manage (v0.11). Fictional example data.
@@ -105,5 +108,56 @@ describe('steps in their place', () => {
     expect(isStale(step('A', { updatedAt: now - (STALE_DAYS + 1) * DAY }), now)).toBe(true)
     expect(isStale(step('B', { updatedAt: now - 2 * DAY }), now)).toBe(false)
     expect(isStale(step('C', { updatedAt: 0, status: 'done' }), now)).toBe(false)
+  })
+})
+
+// The to-do list on Today (v0.67). Fictional example data.
+describe('splitToDos: one to-do for each line typed or dictated', () => {
+  it('keeps each line, trimmed, and drops empty ones and list marks', () => {
+    expect(splitToDos('  Pay the water bill \n\n- Call the dentist\r\n• Buy stamps\n   \n')).toEqual(['Pay the water bill', 'Call the dentist', 'Buy stamps'])
+    expect(splitToDos('  \n ')).toEqual([])
+  })
+
+  it('leaves a number or a dash that is part of the words alone', () => {
+    expect(splitToDos('2 eggs for Sunday\n-5 degrees: wrap the tap')).toEqual(['2 eggs for Sunday', '-5 degrees: wrap the tap'])
+  })
+})
+
+describe('toDosForToday: up to three, due ones first; later days wait', () => {
+  const TODAY = '2026-12-16'
+
+  it('shows due today or earlier first (oldest day first), then those with no day (newest first), never a later day', () => {
+    const steps = [
+      step('No day, older', { createdAt: 1 }),
+      step('Due today', { due: TODAY, createdAt: 2 }),
+      step('Next week', { due: '2026-12-23', createdAt: 3 }),
+      step('No day, newer', { createdAt: 4 }),
+      step('Due Monday', { due: '2026-12-14', createdAt: 5 }),
+    ]
+    const found = toDosForToday(steps, TODAY)
+    expect(found.shown.map((s) => s.text)).toEqual(['Due Monday', 'Due today', 'No day, newer'])
+    expect(found.total).toBe(5)
+  })
+
+  it('leaves out ongoing, done and stopped ones', () => {
+    const steps = [step('Walk each evening', { kind: 'ongoing' }), step('Posted it', { status: 'done' }), step('Let it go', { status: 'stopped' })]
+    expect(toDosForToday(steps, TODAY)).toEqual({ shown: [], total: 0 })
+  })
+})
+
+describe('a to-do with a day', () => {
+  const now = new Date(2026, 11, 16, 12).getTime()
+
+  it('is not "not touched lately" while its day is still to come', () => {
+    const old = now - (STALE_DAYS + 5) * DAY
+    expect(isStale(step('Renew the card', { updatedAt: old, due: '2027-02-01' }), now)).toBe(false)
+    expect(isStale(step('Renew the card', { updatedAt: old, due: '2026-12-16' }), now)).toBe(false)
+    expect(isStale(step('Renew the card', { updatedAt: old, due: '2026-12-01' }), now)).toBe(true)
+  })
+
+  it('names its day plainly', () => {
+    expect(dayLabel('2026-12-16', '2026-12-16')).toBe('Today')
+    expect(dayLabel('2026-12-17', '2026-12-16')).toBe('Tomorrow')
+    expect(dayLabel('2026-12-18', '2026-12-16')).toMatch(/18/)
   })
 })

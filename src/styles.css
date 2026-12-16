@@ -3377,6 +3377,66 @@ button.line-button:active {
   background: var(--viz-hover);
 }
 
+/* Today's to-do list (v0.67): the way to add, then up to three rows of a tick circle and the words. */
+.todos {
+  margin-bottom: 16px;
+}
+
+.todos .entry-list {
+  margin: 6px 0 0;
+}
+
+button.link.todo-add {
+  min-height: 44px;
+}
+
+.todo-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 16px 0 8px;
+}
+
+.todo-tick {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.todo-tick::before {
+  content: '';
+  width: 22px;
+  height: 22px;
+  border: 2px solid var(--control-border);
+  border-radius: var(--radius-pill);
+}
+
+.todo-words {
+  display: flex;
+  flex: 1;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  min-height: 56px;
+  padding: 10px 4px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  text-align: left;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+
+.todo-day {
+  flex: none;
+}
+
 h2.section-title {
   margin: 22px 0 2px;
   font-size: var(--fs-xl);

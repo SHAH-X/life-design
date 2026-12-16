@@ -42,9 +42,9 @@ test("the week's feelings open their entries; next steps show in their own card"
 
   await page.goto('./#/insights')
   const week = page.getByRole('region', { name: 'This week' })
-  const steps = page.getByRole('region', { name: 'Next steps' })
+  const steps = page.getByRole('region', { name: 'To do' })
   await expect(steps).toContainText('Ask for an agenda first')
-  await expect(steps.getByRole('link', { name: 'All next steps' })).toBeVisible()
+  await expect(steps.getByRole('link', { name: 'All to-dos' })).toBeVisible()
 
   // A feeling is a line like every other: it opens to its entries, and each of those opens.
   const feeling = week.locator('details.week-line', { hasText: 'frustrated' })

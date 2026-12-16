@@ -34,14 +34,14 @@ test('a next step joins the list, says where it came from, and a one-off is tick
 
   // In Insights: on the first page, and in the whole list.
   await page.goto('./#/insights')
-  await expect(page.getByRole('region', { name: 'Next steps' })).toContainText('Before the meeting: Ask for an agenda first')
-  await page.getByRole('link', { name: 'All next steps' }).click()
-  await expect(page.getByRole('heading', { level: 1, name: 'Next steps' })).toBeVisible()
+  await expect(page.getByRole('region', { name: 'To do' })).toContainText('Before the meeting: Ask for an agenda first')
+  await page.getByRole('link', { name: 'All to-dos' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'To do' })).toBeVisible()
   const row = page.getByRole('button', { name: /^Before the meeting: Ask for an agenda first/ })
   await expect(row).toContainText('Once · from Free writing')
 
   await row.click()
-  await page.getByRole('dialog', { name: 'Next step' }).getByRole('button', { name: 'I did it' }).click()
+  await page.getByRole('dialog', { name: 'To-do' }).getByRole('button', { name: 'I did it' }).click()
   await expect(page.getByText('Nothing yet.')).toBeVisible()
   await page.getByText('Finished (1)').click()
   await expect(page.getByRole('button', { name: /^Before the meeting: Ask for an agenda first/ })).toContainText('Done')
@@ -62,14 +62,14 @@ test('keeping a step that looks like one you have joins it, instead of adding an
   await expect(row).toHaveCount(1)
   await expect(row).toContainText('Ongoing')
   await row.click()
-  const step = page.getByRole('dialog', { name: 'Next step' })
+  const step = page.getByRole('dialog', { name: 'To-do' })
   await expect(step.locator('.evidence-list li')).toHaveCount(2)
 })
 
 test('add one by hand, change it, merge two that say the same, and swipe to delete with Undo', async ({ page }) => {
   await stepsPage(page)
-  await page.getByRole('button', { name: '+ Add a next step' }).click()
-  let sheet = page.getByRole('dialog', { name: 'New next step' })
+  await page.getByRole('button', { name: '+ Add a to-do' }).click()
+  let sheet = page.getByRole('dialog', { name: 'New to-do' })
   await sheet.getByLabel('What will you do?').fill('Read before bed')
   await sheet.getByLabel(/^When\?/).fill('at 10pm')
   await sheet.getByRole('button', { name: 'Ongoing' }).click()
@@ -78,8 +78,8 @@ test('add one by hand, change it, merge two that say the same, and swipe to dele
   await expect(reading).toContainText('Ongoing · added by you')
 
   // A look-alike, kept anyway, then merged.
-  await page.getByRole('button', { name: '+ Add a next step' }).click()
-  sheet = page.getByRole('dialog', { name: 'New next step' })
+  await page.getByRole('button', { name: '+ Add a to-do' }).click()
+  sheet = page.getByRole('dialog', { name: 'New to-do' })
   await sheet.getByLabel('What will you do?').fill('Read for 20 minutes before bed')
   await sheet.getByRole('button', { name: 'Keep' }).click()
   await sheet.getByRole('button', { name: 'Different' }).click()
@@ -92,7 +92,7 @@ test('add one by hand, change it, merge two that say the same, and swipe to dele
 
   // Change it.
   await reading.click()
-  sheet = page.getByRole('dialog', { name: 'Next step' })
+  sheet = page.getByRole('dialog', { name: 'To-do' })
   await sheet.getByLabel('What will you do?').fill('Read a chapter before bed')
   await sheet.getByRole('button', { name: 'Save' }).click()
   const chapter = page.getByRole('button', { name: /^At 10pm: Read a chapter before bed/ })
