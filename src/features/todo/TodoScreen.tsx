@@ -6,9 +6,11 @@ import { deleteStep, mergeSteps, restoreStep, setStepStatus } from '../../db/rep
 import type { Entry, Step } from '../../db/types'
 import { dayLabel, isStale, lookAlikePairs, openInOrder, PRIORITIES, stepLine } from '../../domain/steps'
 import { todoIcon } from '../../domain/todoIcon'
+import { aisleOf, byAisle, GROCERY_SORTS_SETTING, type Grocery, type GrocerySorts, pictureOf, sortsOf, toSort } from '../../domain/groceries'
 import { SHOPPING, type TodoList } from '../../domain/todoLists'
-import type { Bought } from '../../domain/shoppingList'
+import { keyOf, type Bought } from '../../domain/shoppingList'
 import { shortDate } from '../../lib/dates'
+import { Icon } from '../../ui/Icon'
 import { Loading } from '../../ui/Loading'
 import { SwipeRow } from '../../ui/SwipeRow'
 import { useEntryTitle } from '../areas/AreasProvider'
@@ -16,6 +18,7 @@ import { useToday } from '../today/useToday'
 import { AddBar } from './AddBar'
 import { EditList, ListTabs } from './ListTabs'
 import { loadBought } from './loadBought'
+import { SortWithAi } from './SortWithAi'
 import { StepSheet } from './StepSheet'
 import { Suggestions } from './Suggestions'
 import { useChosenList, useTodoLists } from './useTodoLists'
@@ -27,14 +30,15 @@ const byRecent = (a: Step, b: Step) => b.updatedAt - a.updatedAt
 
 /**
  * To do, its own tab (v0.70, owner, after Tiimo): the lists as big words across the top, what's to do under High,
- * Medium and Low, a row to add one (the list stays in view), shopping suggestions, and what's done folded at the foot.
+ * Medium and Low (Shopping by aisle, and one card for it under All, v0.71), a row to add one (the list stays in view), shopping suggestions, and what's done folded at the foot.
  * It holds the next steps kept from your writing too (v0.11).
  */
 export function TodoScreen() {
   const data = useLiveQuery(async () => {
     const steps = await db.steps.toArray()
     const entries = await db.entries.bulkGet([...new Set(steps.flatMap((s) => s.entryIds))])
-    return { steps, byId: new Map(entries.filter((e): e is Entry => e !== undefined).map((e) => [e.id, e])) }
+    const sorts = sortsOf((await db.settings.get(GROCERY_SORTS_SETTING))?.value)
+    return { steps, sorts, byId: new Map(entries.filter((e): e is Entry => e !== undefined).map((e) => [e.id, e])) }
   }, [])
   const lists = useTodoLists()
   const today = useToday()
@@ -45,10 +49,10 @@ export function TodoScreen() {
   }, [today])
   // Render only once loaded, so nothing jumps under your finger.
   if (!data || !lists || !bought) return <Loading />
-  return <Board steps={data.steps} entries={data.byId} lists={lists} bought={bought} today={today} />
+  return <Board steps={data.steps} sorts={data.sorts} entries={data.byId} lists={lists} bought={bought} today={today} />
 }
 
-function Board({ steps: every, entries, lists, bought, today }: { steps: readonly Step[]; entries: ReadonlyMap<string, Entry>; lists: readonly TodoList[]; bought: readonly Bought[]; today: string }) {
+function Board({ steps: every, sorts, entries, lists, bought, today }: { steps: readonly Step[]; sorts: GrocerySorts; entries: ReadonlyMap<string, Entry>; lists: readonly TodoList[]; bought: readonly Bought[]; today: string }) {
   const [chosen, choose] = useChosenList(lists)
   const [sheet, setSheet] = useState<'add' | Step | null>(null)
   const offerUndo = useUndo()
@@ -66,9 +70,16 @@ function Board({ steps: every, entries, lists, bought, today }: { steps: readonl
   const pairs = lookAlikePairs(working)
   const onList = every.filter((s) => s.status === 'active' && s.list === SHOPPING).map((s) => s.text)
 
+  const shopping = chosen?.id === SHOPPING
+  const kinds = new Map(bought.map((b) => [keyOf(b.name), b.kind]))
+  const grocery = (text: string): Grocery => ({ name: text, kind: kinds.get(keyOf(text)) })
+  // Under All, the shopping list is one card: its groceries aren't to-dos of their own there (owner).
+  const listed = chosen ? open : open.filter((s) => s.list !== SHOPPING)
+  const onShopping = chosen ? 0 : open.length - listed.length
+
   // High, Medium, Low, then the rest; with none marked, one list and no headings.
-  const marked = PRIORITIES.map((p) => ({ label: p.label, steps: open.filter((s) => s.priority === p.value) })).filter((g) => g.steps.length)
-  const rest = open.filter((s) => !s.priority)
+  const marked = PRIORITIES.map((p) => ({ label: p.label, steps: listed.filter((s) => s.priority === p.value) })).filter((g) => g.steps.length)
+  const rest = listed.filter((s) => !s.priority)
   const groups = marked.length ? [...marked, ...(rest.length ? [{ label: 'Other', steps: rest }] : [])] : [{ label: '', steps: rest }]
 
   const tick = async (step: Step, at: number) => {
@@ -103,25 +114,23 @@ function Board({ steps: every, entries, lists, bought, today }: { steps: readonl
       .join(' · ')
     // A one-off has a circle; an ongoing one is never ticked daily.
     const tickable = step.kind === 'once'
+    const tickButton = tickable ? (
+      <button type="button" className={finished ? 'todo-tick done' : 'todo-tick'} aria-label={finished ? `Bring back ${step.text}` : `Tick off ${step.text}`} onClick={(e) => void tick(step, e.timeStamp)} />
+    ) : null
     return (
-      <li key={step.id} className="todo-card">
+      <li key={step.id} className={shopping ? undefined : 'todo-card'}>
         <SwipeRow deleteLabel={`Delete ${step.text}`} onDelete={() => void remove(step)}>
           <div className="todo-row">
+            {/* A shopping list is crossed off down its left edge; a to-do is ticked at the right. */}
+            {shopping ? tickButton : null}
             <span className="todo-icon" aria-hidden="true">
-              {todoIcon(step.text, step.list)}
+              {step.list === SHOPPING ? pictureOf(grocery(step.text), sorts) : todoIcon(step.text, step.list)}
             </span>
             <button type="button" className={finished ? 'todo-words done' : 'todo-words'} onClick={() => setSheet(step)}>
               <span className={finished ? 'todo-text muted' : 'todo-text'}>{stepLine(step)}</span>
               {meta ? <span className="muted small">{meta}</span> : null}
             </button>
-            {tickable ? (
-              <button
-                type="button"
-                className={finished ? 'todo-tick done' : 'todo-tick'}
-                aria-label={finished ? `Bring back ${step.text}` : `Tick off ${step.text}`}
-                onClick={(e) => void tick(step, e.timeStamp)}
-              />
-            ) : null}
+            {shopping ? null : tickButton}
           </div>
         </SwipeRow>
       </li>
@@ -155,14 +164,32 @@ function Board({ steps: every, entries, lists, bought, today }: { steps: readonl
         </section>
       ) : null}
 
-      {groups.map((group) =>
-        group.steps.length ? (
-          <section key={group.label} aria-label={group.label || 'To do'}>
-            {group.label ? <h2 className="priority-head">{group.label}</h2> : null}
-            <ul className="todo-list">{group.steps.map(row)}</ul>
-          </section>
-        ) : null,
-      )}
+      {shopping
+        ? byAisle(open, (s) => aisleOf(grocery(s.text), sorts)).map((group) => (
+            <section key={group.aisle} aria-label={group.aisle}>
+              <h2 className="aisle-head">{group.aisle}</h2>
+              <ul className="todo-list aisle-rows">{group.items.map(row)}</ul>
+            </section>
+          ))
+        : groups.map((group) =>
+            group.steps.length ? (
+              <section key={group.label} aria-label={group.label || 'To do'}>
+                {group.label ? <h2 className="priority-head">{group.label}</h2> : null}
+                <ul className="todo-list">{group.steps.map(row)}</ul>
+              </section>
+            ) : null,
+          )}
+      {onShopping ? (
+        <button type="button" className="shopping-card" onClick={() => choose(SHOPPING)}>
+          <span className="todo-icon" aria-hidden="true">
+            🛒
+          </span>
+          <span className="suggestion-name">
+            Shopping · {onShopping} {onShopping === 1 ? 'item' : 'items'}
+          </span>
+          <Icon name="chevron-right" />
+        </button>
+      ) : null}
       {open.length || ongoing.length ? null : (
         <p className="muted">{chosen ? `Nothing on ${chosen.name} yet.` : "Nothing yet. After an entry, “Anything you'd like to do with this?” keeps one here."}</p>
       )}
@@ -198,7 +225,12 @@ function Board({ steps: every, entries, lists, bought, today }: { steps: readonl
         </>
       ) : null}
 
-      {chosen?.id === SHOPPING ? <Suggestions bought={bought} steps={every} onList={onList} /> : null}
+      {shopping ? (
+        <>
+          <Suggestions bought={bought} sorts={sorts} steps={every} onList={onList} />
+          <SortWithAi names={toSort([...bought, ...onList.map(grocery)], sorts)} />
+        </>
+      ) : null}
 
       {done.length ? (
         <details className="finished-steps">

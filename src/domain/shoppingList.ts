@@ -2,7 +2,7 @@
 // regularly or often"). Worked out on the phone from your receipts and what you've put on the Shopping list before.
 
 import type { Step } from '../db/types'
-import { itemShown } from './receipts'
+import { itemShown, type ItemKind } from './receipts'
 import { productKey, type KnownReceipt } from './shopping'
 import { SHOPPING } from './todoLists'
 import type { ItemMarks } from './worthBuying'
@@ -22,6 +22,8 @@ export interface Bought {
   receipts: number
   listed: number
   last: string
+  /** The aisle your receipts give it (v0.71), when they say more than "Other". */
+  kind?: ItemKind
 }
 
 /** A till's capitals read as words: "SEMI SKIMMED MILK" → "Semi skimmed milk". */
@@ -52,11 +54,12 @@ export const keyOf = (name: string) => withoutSize(name).replace(/\s+/g, ' ').to
 /** Everything you've bought lately or listed before, the most often first. Items marked "Not again" are left out. */
 export function boughtBefore(receipts: readonly KnownReceipt[], steps: readonly Step[], marks: ItemMarks, today: string): Bought[] {
   const found = new Map<string, Bought>()
-  const note = (name: string, date: string) => {
+  const note = (name: string, date: string, kind?: ItemKind) => {
     const key = keyOf(name)
     const one = found.get(key) ?? { name, receipts: 0, listed: 0, last: date }
     // The latest way it was written is the one offered.
     if (date >= one.last) Object.assign(one, { name, last: date })
+    if (kind && kind !== 'Other' && (!one.kind || date >= one.last)) one.kind = kind
     found.set(key, one)
     return one
   }
@@ -68,7 +71,7 @@ export function boughtBefore(receipts: readonly KnownReceipt[], steps: readonly 
       if (item.price <= 0 || item.returned || marks[productKey(receipt.shop, item)]?.mark === 'not') continue
       const name = readable(withoutSize(itemShown(item).trim()))
       if (!name || CARRIER.test(name)) continue
-      const one = note(name, receipt.date)
+      const one = note(name, receipt.date, item.kind)
       // Two of the same on one receipt is one shop.
       if (!counted.has(one)) one.receipts += 1
       counted.add(one)

@@ -3,22 +3,20 @@ import { db } from '../../db/db'
 import { addToDos } from '../../db/repo'
 import type { Step } from '../../db/types'
 import { keyOf, suggest, type Bought } from '../../domain/shoppingList'
-import { todoIcon } from '../../domain/todoIcon'
+import { aisleOf, byAisle, type GrocerySorts, pictureOf } from '../../domain/groceries'
 import { SHOPPING } from '../../domain/todoLists'
 import { Icon } from '../../ui/Icon'
 
-/** How many show before "Show all": enough to scan, short enough to keep what's done in reach. */
+/** How many of the often bought show: enough to scan, short enough to keep the aisles in reach. */
 const FIRST = 8
 
 /**
- * Under the shopping list (v0.70, owner: "search and select from the list for groceries"): what you buy often, a
- * search over everything you've bought or listed, and all of it on request. One tap adds; the row stays, ticked, in
- * its place.
+ * Under the shopping list (v0.70, owner: "search and select from the list for groceries"): a search, what you buy
+ * often, and everything bought or listed folded by aisle (v0.71). One tap adds; the row stays, ticked, in its place.
  */
-export function Suggestions({ bought, steps, onList }: { bought: readonly Bought[]; steps: readonly Step[]; onList: readonly string[] }) {
+export function Suggestions({ bought, sorts, steps, onList }: { bought: readonly Bought[]; sorts: GrocerySorts; steps: readonly Step[]; onList: readonly string[] }) {
   const searchId = useId()
   const [query, setQuery] = useState('')
-  const [all, setAll] = useState(false)
   const [taken, setTaken] = useState<readonly string[]>([])
   const anchor = useRef<{ row: Element; top: number } | null>(null)
 
@@ -46,11 +44,7 @@ export function Suggestions({ bought, steps, onList }: { bought: readonly Bought
   const stillOn = onList.filter((words) => !taken.includes(words))
   const searching = query.trim() !== ''
   const often = suggest(bought, query, stillOn)
-  // Nothing bought twice yet: offer what there is, so the first receipts are of use.
-  const everything = suggest(bought, query, stillOn, true)
-  const found = searching || (!all && often.length) ? often : everything
-  const shown = searching || all ? found : found.slice(0, FIRST)
-  const title = searching ? 'Found' : all || !often.length ? 'Bought before' : 'Often bought'
+  const everything = searching ? [] : suggest(bought, query, stillOn, true)
 
   const take = async (name: string, row: Element) => {
     if (taken.includes(name)) return
@@ -59,38 +53,60 @@ export function Suggestions({ bought, steps, onList }: { bought: readonly Bought
     await addToDos(name, undefined, db, SHOPPING)
   }
 
+  const rows = (list: readonly Bought[]) => (
+    <ul className="todo-list aisle-rows">
+      {list.map((one) => {
+        const done = taken.includes(one.name)
+        return (
+          <li key={one.name}>
+            <button type="button" className="suggestion" aria-label={done ? `${one.name}, added` : `Add ${one.name}`} disabled={done} onClick={(e) => void take(one.name, e.currentTarget)}>
+              <span className="todo-icon" aria-hidden="true">
+                {pictureOf(one, sorts)}
+              </span>
+              <span className="suggestion-name">{one.name}</span>
+              <Icon name={done ? 'check' : 'plus'} />
+            </button>
+          </li>
+        )
+      })}
+    </ul>
+  )
+
   return (
     <section className="suggestions" aria-label="Suggestions">
       <label className="visually-hidden" htmlFor={searchId}>
         Search what you've bought
       </label>
       <input id={searchId} type="search" value={query} placeholder="Search what you've bought" enterKeyHint="search" onChange={(e) => setQuery(e.target.value)} />
-      <h2 className="section-title">{title}</h2>
-      {shown.length ? (
-        <ul className="todo-list">
-          {shown.map(({ name }) => {
-            const done = taken.includes(name)
-            return (
-              <li key={name}>
-                <button type="button" className="suggestion" aria-label={done ? `${name}, added` : `Add ${name}`} disabled={done} onClick={(e) => void take(name, e.currentTarget)}>
-                  <span className="todo-icon" aria-hidden="true">
-                    {todoIcon(name, SHOPPING)}
-                  </span>
-                  <span className="suggestion-name">{name}</span>
-                  <Icon name={done ? 'check' : 'plus'} />
-                </button>
-              </li>
-            )
-          })}
-        </ul>
+      {searching ? (
+        <>
+          <h2 className="section-title">Found</h2>
+          {often.length ? rows(often) : <p className="muted">Nothing bought before matches. Add it to your list above.</p>}
+        </>
       ) : (
-        <p className="muted">{searching ? 'Nothing bought before matches. Add it to your list above.' : 'All of it is on your list.'}</p>
+        <>
+          {/* Nothing bought twice yet: offer what there is, so the first receipts are of use. */}
+          {(often.length ? often : everything).length ? (
+            <>
+              <h2 className="section-title">{often.length ? 'Often bought' : 'Bought before'}</h2>
+              {rows((often.length ? often : everything).slice(0, FIRST))}
+            </>
+          ) : null}
+          <h2 className="section-title">By aisle</h2>
+          {everything.length ? (
+            byAisle(everything, (one) => aisleOf(one, sorts)).map((group) => (
+              <details key={group.aisle} className="aisle-fold">
+                <summary>
+                  {group.aisle} ({group.items.length})
+                </summary>
+                {rows(group.items)}
+              </details>
+            ))
+          ) : (
+            <p className="muted">All of it is on your list.</p>
+          )}
+        </>
       )}
-      {!searching && !all && everything.length > shown.length ? (
-        <button type="button" className="link" onClick={() => setAll(true)}>
-          Show all ({everything.length})
-        </button>
-      ) : null}
     </section>
   )
 }

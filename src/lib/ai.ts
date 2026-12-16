@@ -385,3 +385,36 @@ export async function drawMapWithAi(request: ReviewRequest, fetchImpl: Fetch = f
   if (typeof text !== 'string' || !text.trim()) throw new AiError('other', MAP_PROBLEMS.empty)
   return text.trim()
 }
+
+/** Sorting a shopping list's problems, in words about that. */
+export const SORT_PROBLEMS = {
+  limit: "That's more than the service allows just now. Wait a minute and try again.",
+  timeout: 'No answer within a minute. Try again in a moment.',
+  other: "The AI's reply couldn't be used. Try again, or choose another model in More → AI review.",
+}
+
+/** Grocery names into aisles (v0.71): the instructions as the system message, the names as the message, a JSON reply
+ *  for the phone to check (parseSorts). As for the map, Groq isn't asked for its JSON mode. */
+export async function sortGroceriesWithAi(request: ReviewRequest, fetchImpl: Fetch = fetch, timeoutMs = AI_TIMEOUT_MS): Promise<string> {
+  const body = {
+    model: request.model,
+    ...(request.provider === 'groq' ? {} : { response_format: { type: 'json_object' } }),
+    messages: [
+      { role: 'system', content: request.instructions },
+      { role: 'user', content: request.data },
+    ],
+  }
+  const answer = (await call(
+    `${PROVIDERS[request.provider].baseUrl}/chat/completions`,
+    { method: 'POST', headers: headers(request.key), body: JSON.stringify(body) },
+    fetchImpl,
+    timeoutMs,
+  ).catch((error: unknown) => {
+    if (!(error instanceof AiError)) throw error
+    const said = (SORT_PROBLEMS as Partial<Record<AiProblem, string>>)[error.problem]
+    throw said ? new AiError(error.problem, said) : error
+  })) as { choices?: { message?: { content?: unknown } }[] }
+  const text = answer.choices?.[0]?.message?.content
+  if (typeof text !== 'string' || !text.trim()) throw new AiError('other', SORT_PROBLEMS.other)
+  return text.trim()
+}

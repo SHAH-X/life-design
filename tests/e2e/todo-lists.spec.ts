@@ -109,12 +109,16 @@ test('on Shopping, what you buy often is one tap, every size is one thing, and t
   await tab(page, 'Shopping').click()
 
   const offered = page.getByRole('region', { name: 'Suggestions' })
-  const names = offered.locator('.suggestion-name')
+  const names = offered.locator('.suggestion-name:visible')
   await expect(offered.getByRole('heading', { name: 'Often bought' })).toBeVisible()
   await expect(names).toHaveText(['Bananas', 'Oat drink'])
   await expectCleanLayout(page, 'shopping suggestions')
-  await offered.getByRole('button', { name: 'Show all (12)' }).click()
-  await expect(names).toHaveCount(12)
+  // Everything bought is there too, folded by aisle.
+  const fold = (aisle: string) => offered.locator('details', { has: page.locator('summary', { hasText: aisle }) })
+  await fold('Fruit and veg').locator('summary').click()
+  await expect(fold('Fruit and veg').locator('.suggestion-name')).toHaveText(['Bananas', 'Carrots', 'Lemons', 'Onions'])
+  await expectCleanLayout(page, 'shopping, an aisle open')
+  await fold('Fruit and veg').locator('summary').click()
 
   // One tap adds, and the row stays where it was, ticked.
   const row = offered.getByRole('button', { name: 'Add Bananas' })
@@ -175,4 +179,53 @@ test('on Shopping, one taken off the list again can be added again', async ({ pa
   await page.waitForTimeout(350)
   await page.getByRole('button', { name: 'Tick off Bananas' }).click()
   await expect(offered.getByRole('button', { name: 'Add Bananas' })).toBeEnabled()
+})
+
+test('Shopping is crossed off by aisle, and under All it is one card', async ({ page }) => {
+  await add(page, 'Ring the plumber')
+  await tab(page, 'Shopping').click()
+  await add(page, 'Tomato soup\nChocolate milk\nBananas')
+  const aisle = (name: string) => page.getByRole('region', { name, exact: true }).locator('.todo-text')
+  await expect(aisle('Fruit and veg')).toHaveText(['Bananas'])
+  await expect(aisle('Cupboard')).toHaveText(['Tomato soup'])
+  await expect(aisle('Dairy and eggs')).toHaveText(['Chocolate milk'])
+  await expectCleanLayout(page, 'shopping by aisle')
+
+  await tab(page, 'All').click()
+  await expect(shown(page)).toHaveText(['Ring the plumber'])
+  await page.getByRole('button', { name: 'Shopping · 3 items' }).click()
+  await expect(tab(page, 'Shopping')).toHaveAttribute('aria-pressed', 'true')
+})
+
+test('Sort with AI sends only the names the phone can’t place, and groups them', async ({ page }) => {
+  const sent: string[] = []
+  await page.route('https://api.groq.com/**', async (route) => {
+    sent.push(route.request().postData() ?? '')
+    const content = JSON.stringify({ items: [{ n: 1, aisle: 'Cupboard', emoji: '🍯' }] })
+    await route.fulfill({ json: { choices: [{ message: { content } }] } })
+  })
+  await tab(page, 'Shopping').click()
+  await add(page, 'Bananas\nJaggery')
+  await expect(page.getByRole('region', { name: 'Other', exact: true }).locator('.todo-text')).toHaveText(['Jaggery'])
+  await expect(page.getByRole('link', { name: 'Set up AI' })).toBeVisible()
+
+  await page.evaluate(async () => {
+    const open = indexedDB.open('life-design')
+    await new Promise((resolve) => (open.onsuccess = resolve))
+    const tx = open.result.transaction('settings', 'readwrite')
+    tx.objectStore('settings').put({ key: 'aiKey', value: 'gsk_test_abcd', updatedAt: 1 })
+    tx.objectStore('settings').put({ key: 'aiModel', value: 'test-model', updatedAt: 1 })
+    await new Promise((resolve) => (tx.oncomplete = resolve))
+    open.result.close()
+  })
+  await page.reload()
+
+  const sorting = page.getByRole('region', { name: 'Sort with AI' })
+  await expect(sorting).toContainText('Sends their names to Groq when you tap.')
+  expect(sent).toEqual([])
+  await sorting.getByRole('button', { name: 'Sort 1 item with AI' }).click()
+  await expect(page.getByRole('region', { name: 'Cupboard', exact: true }).locator('.todo-text')).toHaveText(['Jaggery'])
+  await expect(sorting).toHaveCount(0)
+  expect(sent).toHaveLength(1)
+  expect(JSON.parse(sent[0]!).messages[1].content).toBe('1. Jaggery')
 })

@@ -3492,7 +3492,7 @@ button.line-button:active {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 2px 18px;
+  gap: 2px 14px;
   margin: 0 0 var(--space-4);
 }
 
@@ -3506,7 +3506,7 @@ button.line-button:active {
   border: 0;
   background: transparent;
   color: var(--muted);
-  font-size: var(--fs-2xl);
+  font-size: var(--fs-xl);
   font-weight: 600;
   overflow-wrap: anywhere;
 }
@@ -3557,6 +3557,71 @@ h2.priority-head {
   font-size: var(--fs-xl);
 }
 
+/* Shopping: slim rows, one card to an aisle. */
+h2.aisle-head {
+  margin: var(--space-4) 0 6px;
+  font-size: var(--fs-md);
+  font-weight: 600;
+}
+
+.aisle-rows {
+  overflow: hidden;
+  gap: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  box-shadow: var(--list-shadow);
+}
+
+.aisle-rows > li + li {
+  border-top: 1px solid var(--border);
+}
+
+.aisle-rows .todo-row {
+  gap: 8px;
+  padding-left: 4px;
+}
+
+.aisle-rows .todo-words {
+  min-height: 44px;
+  padding: 6px 0;
+}
+
+.aisle-rows .todo-icon,
+.shopping-card .todo-icon {
+  width: 30px;
+  height: 30px;
+  font-size: var(--fs-lg);
+}
+
+button.shopping-card {
+  display: flex;
+  width: 100%;
+  min-height: 52px;
+  align-items: center;
+  gap: 12px;
+  margin: var(--space-4) 0 8px;
+  padding: 8px 16px 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  text-align: left;
+}
+
+.aisle-fold {
+  margin: 0;
+}
+
+.aisle-fold > summary {
+  min-height: 44px;
+  align-content: center;
+  font-weight: 600;
+}
+
+.sort-ai {
+  margin-top: var(--space-4);
+}
+
 /* Under the box that adds: what you've bought before. */
 .often-chip {
   display: inline-flex;
@@ -3577,12 +3642,12 @@ h2.priority-head {
 button.suggestion {
   display: flex;
   width: 100%;
-  min-height: 52px;
+  min-height: 44px;
   align-items: center;
-  gap: 12px;
-  padding: 8px 16px 8px 12px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
+  gap: 10px;
+  padding: 6px 16px 6px 10px;
+  border: 0;
+  border-radius: 0;
   background: var(--surface);
   text-align: left;
   font-weight: 400;

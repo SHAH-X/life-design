@@ -131,3 +131,27 @@ test('the real Gemini refuses a fake key (its 400, not a 401), and the app says 
   await page.getByRole('button', { name: 'Check key' }).click()
   await expect(page.getByText("The key wasn't accepted. Check it in More → AI review.")).toBeVisible({ timeout: 20_000 })
 })
+
+test('sorting a shopping list reaches the real Groq, and a fake key is refused in plain words', async ({ page }) => {
+  await page.goto('./#/todo')
+  await page.getByRole('group', { name: 'Lists' }).getByRole('button', { name: 'Shopping', exact: true }).click()
+  await page.getByRole('button', { name: 'Add it to your list +' }).click()
+  const bar = page.getByRole('dialog', { name: 'Add to your list' })
+  await bar.getByLabel('What needs doing?').fill('Jaggery') // a made-up grocery the phone has no aisle for
+  await bar.getByRole('button', { name: 'Add', exact: true }).click()
+  await expect(bar.getByLabel('What needs doing?')).toHaveValue('')
+  await page.evaluate(async () => {
+    const open = indexedDB.open('life-design')
+    await new Promise((resolve) => (open.onsuccess = resolve))
+    const tx = open.result.transaction('settings', 'readwrite')
+    const store = tx.objectStore('settings')
+    store.put({ key: 'aiKey', value: 'gsk_fake_live_check', updatedAt: 1 })
+    store.put({ key: 'aiModel', value: 'openai/gpt-oss-120b', updatedAt: 1 })
+    await new Promise((resolve) => (tx.oncomplete = resolve))
+    open.result.close()
+  })
+  await page.reload()
+  const sorting = page.getByRole('region', { name: 'Sort with AI' })
+  await sorting.getByRole('button', { name: 'Sort 1 item with AI' }).click()
+  await expect(sorting.getByRole('alert')).toHaveText("The key wasn't accepted. Check it in More → AI review.", { timeout: 20_000 })
+})
