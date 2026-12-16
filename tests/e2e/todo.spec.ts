@@ -231,3 +231,24 @@ test('Today shows up to three to-dos, most urgent first, to tick off or open the
   await expect(page).toHaveURL(/#\/todo$/)
   await expect(open(page)).toHaveCount(5)
 })
+
+test('the add box keeps its days on one row, swiped sideways, and its choices on one row with the arrow', async ({ page }) => {
+  await addRow(page).click()
+  await box(page).fill('Buy stamps')
+  const middle = async (l: Locator) => {
+    const b = (await l.boundingBox())!
+    return Math.round(b.y + b.height / 2)
+  }
+  const oneRow = async (ls: Locator[]) => expect(new Set(await Promise.all(ls.map(middle))).size).toBe(1)
+  const days = ['Today', 'Tomorrow', 'Weekend', 'Date…', 'Someday'].map((n) => whenChip(bar(page), n))
+  await oneRow(days)
+  const picks = ['List', 'Priority', 'Repeats'].map((n) => bar(page).getByLabel(n))
+  await oneRow([...picks, send(page)])
+  // The last day is off to the side, and reachable.
+  await days[4]!.click()
+  await expect(days[4]!).toHaveAttribute('aria-pressed', 'true')
+  await expect(days[4]!).toBeInViewport({ ratio: 1 })
+  // Nothing else on the screen moved sideways with it.
+  expect(await bar(page).evaluate((d) => d.querySelector('.sheet-body')!.scrollLeft)).toBe(0)
+  await expectCleanLayout(page, 'add bar, one row each')
+})

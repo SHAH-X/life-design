@@ -86,7 +86,7 @@ export function AddBar({ lists, initialList, bought, onList, onClose }: Props) {
         <div className="footer-row quick-add">
           <div className="quick-picks">
             <select aria-label="List" value={list} onChange={(e) => setList(e.target.value)}>
-              <option value="">No list</option>
+              <option value="">List</option>
               {lists.map((l) => (
                 <option key={l.id} value={l.id}>
                   {l.name}
@@ -102,7 +102,7 @@ export function AddBar({ lists, initialList, bought, onList, onClose }: Props) {
               ))}
             </select>
             <select aria-label="Repeats" value={repeat} onChange={(e) => setRepeat(e.target.value as StepRepeat | '')}>
-              <option value="">No repeat</option>
+              <option value="">Repeat</option>
               <option value="week">Weekly</option>
               <option value="month">Monthly</option>
             </select>

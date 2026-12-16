@@ -2017,9 +2017,36 @@ input[type='search'] {
 
 .quick-picks {
   display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
+  gap: 6px;
   min-width: 0;
+}
+
+/* One row each, so the list behind stays in view (v0.73.1). Only a list's name gives way. */
+.quick-picks select {
+  flex: none;
+  padding-left: 10px;
+  padding-right: 26px;
+  background-position: right 8px center;
+  text-overflow: ellipsis;
+}
+
+.quick-picks select:first-child {
+  flex: 0 1 auto;
+}
+
+/* The days are swiped sideways, out to the bar's edges; the padding leaves room for the focus ring. */
+dialog.sheet.bar .when-chips {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  margin: 4px -16px;
+  padding: 4px 16px;
+  scroll-padding-inline: 16px;
+}
+
+dialog.sheet.bar .when-chips .chip {
+  flex: none;
 }
 
 .footer-row > button.send,
