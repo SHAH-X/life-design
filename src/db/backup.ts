@@ -20,12 +20,13 @@ export const APP_ID = 'life-design'
  * (`PhotoRef.approved`, v0.53.0): an older version would drop it, and the receipt would be held back again; 16 adds the
  * notes of receipt corrections and the corrections themselves (v0.54.0); 17 adds the products you listed or joined (v0.55.0); 18 adds
  * your bills and monthly budgets (v0.56.0); 19 adds your documents and their files (v0.57.0); 20 adds the payments you noted (v0.65.0); 21 adds
- * a to-do's day (v0.67.0); 22 adds to-do lists, each to-do's and the list of lists (v0.69.0).
+ * a to-do's day (v0.67.0); 22 adds to-do lists, each to-do's and the list of lists (v0.69.0); 23 adds
+ * a to-do's priority and repeat (v0.70.0).
  * Older files still
  * restore (their next steps become steps); newer ones are refused by older app versions. The AI key never goes into a
  * backup.
  */
-export const BACKUP_SCHEMA_VERSION = 22
+export const BACKUP_SCHEMA_VERSION = 23
 
 /** Settings that never leave the phone, not even inside a backup: the AI keys (for Ask and reviews, and for photos),
  *  and whether search by meaning and reading photos are on (their downloads are this phone's: a phone restored to

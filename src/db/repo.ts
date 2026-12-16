@@ -1,6 +1,6 @@
 import type { OwnWord } from '../domain/feelings'
 import { listsOf, SHOPPING, TODO_LISTS_SETTING, type TodoList } from '../domain/todoLists'
-import { splitToDos } from '../domain/steps'
+import { nextDue, splitToDos } from '../domain/steps'
 import type { Energy, Engagement } from '../domain/scales'
 import { type DayPart, partOfDay, toDateKey } from '../lib/dates'
 import { db as defaultDb, type LifeDesignDB } from './db'
@@ -24,6 +24,8 @@ import {
   type Setting,
   type Step,
   type StepKind,
+  type StepPriority,
+  type StepRepeat,
   type StepStatus,
   type Views,
 } from './types'
@@ -158,7 +160,7 @@ export async function deleteEntry(id: string, database: LifeDesignDB = defaultDb
 
 /** A new next step: from an entry (its activity comes with it, so it comes back when you write about that again), or by hand. */
 export async function addStep(
-  input: { text: string; when?: string; kind: StepKind; due?: string; list?: string; entry?: Pick<Entry, 'id' | 'activity'> },
+  input: { text: string; when?: string; kind: StepKind; due?: string; list?: string; priority?: StepPriority; repeat?: StepRepeat; entry?: Pick<Entry, 'id' | 'activity'> },
   database: LifeDesignDB = defaultDb,
 ): Promise<Step> {
   const now = Date.now()
@@ -175,13 +177,21 @@ export async function addStep(
     finishedAt: null,
     ...(input.due ? { due: input.due } : {}),
     ...(input.list ? { list: input.list } : {}),
+    ...(input.priority ? { priority: input.priority } : {}),
+    ...(input.repeat ? { repeat: input.repeat } : {}),
   }
   await guardWrite(() => database.steps.put(step))
   return step
 }
 
 /** To-dos typed or dictated on Today (v0.67): one for each line, all for the same day or for none. */
-export async function addToDos(text: string, due: string | undefined, database: LifeDesignDB = defaultDb, list?: string): Promise<void> {
+export async function addToDos(
+  text: string,
+  due: string | undefined,
+  database: LifeDesignDB = defaultDb,
+  list?: string,
+  more: { priority?: StepPriority; repeat?: StepRepeat } = {},
+): Promise<void> {
   const now = Date.now()
   const steps: Step[] = splitToDos(text).map((line, i) => ({
     id: crypto.randomUUID(),
@@ -197,6 +207,8 @@ export async function addToDos(text: string, due: string | undefined, database: 
     finishedAt: null,
     ...(due ? { due } : {}),
     ...(list ? { list } : {}),
+    ...(more.priority ? { priority: more.priority } : {}),
+    ...(more.repeat ? { repeat: more.repeat } : {}),
   }))
   await guardWrite(() => database.steps.bulkPut(steps))
 }
@@ -211,15 +223,41 @@ export async function linkStep(stepId: string, entryId: string, database: LifeDe
   )
 }
 
-export async function updateStep(id: string, patch: Partial<Pick<Step, 'text' | 'when' | 'kind' | 'due' | 'list'>>, database: LifeDesignDB = defaultDb): Promise<void> {
+export async function updateStep(id: string, patch: Partial<Pick<Step, 'text' | 'when' | 'kind' | 'due' | 'list' | 'priority' | 'repeat'>>, database: LifeDesignDB = defaultDb): Promise<void> {
   // `due: undefined` (or `list`) takes the day away: Dexie removes a property set to undefined.
   await guardWrite(() => database.steps.update(id, { ...patch, updatedAt: Date.now() }))
 }
 
-/** Done (once), stopped (ongoing), or taken up again; touching it keeps it out of "Not touched lately". */
+/**
+ * Done (once), stopped (ongoing), or taken up again; touching it keeps it out of "Not touched lately". Ticking a
+ * repeating one (v0.70) puts the next one on the list; bringing it back takes that one off again, unless it has been
+ * ticked since.
+ */
 export async function setStepStatus(id: string, status: StepStatus, database: LifeDesignDB = defaultDb): Promise<void> {
   const now = Date.now()
-  await guardWrite(() => database.steps.update(id, { status, finishedAt: status === 'active' ? null : now, updatedAt: now }))
+  await guardWrite(() =>
+    database.transaction('rw', database.steps, async () => {
+      const step = await database.steps.get(id)
+      if (!step) return
+      const changed: Step = { ...step, status, finishedAt: status === 'active' ? null : now, updatedAt: now }
+      if (status === 'done' && step.repeat) {
+        const today = toDateKey(new Date(now))
+        const next: Step = { ...step, id: crypto.randomUUID(), status: 'active', entryIds: [], createdAt: now, updatedAt: now, finishedAt: null, due: nextDue(step.due, step.repeat, today) }
+        delete next.next
+        await database.steps.put(next)
+        delete changed.repeat
+        changed.next = next.id
+      } else if (status === 'active' && step.next) {
+        const made = await database.steps.get(step.next)
+        if (made?.status === 'active') {
+          if (made.repeat) changed.repeat = made.repeat
+          await database.steps.delete(made.id)
+        }
+        delete changed.next
+      }
+      await database.steps.put(changed)
+    }),
+  )
 }
 
 export async function deleteStep(id: string, database: LifeDesignDB = defaultDb): Promise<void> {
@@ -238,7 +276,9 @@ export async function mergeSteps(keepId: string, goneId: string, database: LifeD
       if (!keep || !gone || keepId === goneId) return
       const due = keep.due ?? gone.due
       const list = keep.list ?? gone.list
-      await database.steps.put({ ...keep, ...(due ? { due } : {}), ...(list ? { list } : {}), entryIds: [...new Set([...keep.entryIds, ...gone.entryIds])], activity: keep.activity || gone.activity, updatedAt: Date.now() })
+      const priority = keep.priority ?? gone.priority
+      const repeat = keep.repeat ?? gone.repeat
+      await database.steps.put({ ...keep, ...(due ? { due } : {}), ...(list ? { list } : {}), ...(priority ? { priority } : {}), ...(repeat ? { repeat } : {}), entryIds: [...new Set([...keep.entryIds, ...gone.entryIds])], activity: keep.activity || gone.activity, updatedAt: Date.now() })
       await database.steps.delete(goneId)
     }),
   )

@@ -12,7 +12,7 @@ import {
   stepLine,
   stepsForActivity,
   stepsFromIntentions,
-  toDosForToday,
+  openInOrder, toDoCount,
 } from '../../src/domain/steps'
 
 // Next steps you can manage (v0.11). Fictional example data.
@@ -123,10 +123,10 @@ describe('splitToDos: one to-do for each line typed or dictated', () => {
   })
 })
 
-describe('toDosForToday: up to three, due ones first; later days wait', () => {
+describe('openInOrder: due ones first, then no day, then later', () => {
   const TODAY = '2026-12-16'
 
-  it('shows due today or earlier first (oldest day first), then those with no day (newest first), never a later day', () => {
+  it('puts due today or earlier first (oldest day first), then those with no day (newest first), then later days', () => {
     const steps = [
       step('No day, older', { createdAt: 1 }),
       step('Due today', { due: TODAY, createdAt: 2 }),
@@ -134,14 +134,15 @@ describe('toDosForToday: up to three, due ones first; later days wait', () => {
       step('No day, newer', { createdAt: 4 }),
       step('Due Monday', { due: '2026-12-14', createdAt: 5 }),
     ]
-    const found = toDosForToday(steps, TODAY)
-    expect(found.shown.map((s) => s.text)).toEqual(['Due Monday', 'Due today', 'No day, newer'])
-    expect(found.total).toBe(5)
+    expect(openInOrder(steps, TODAY).map((s) => s.text)).toEqual(['Due Monday', 'Due today', 'No day, newer', 'No day, older', 'Next week'])
+    // Today's line counts what could be done today.
+    expect(toDoCount(steps, TODAY)).toBe(4)
   })
 
-  it('leaves out ongoing, done and stopped ones', () => {
+  it('leaves out ongoing, done and stopped ones, and what to buy from the count', () => {
     const steps = [step('Walk each evening', { kind: 'ongoing' }), step('Posted it', { status: 'done' }), step('Let it go', { status: 'stopped' })]
-    expect(toDosForToday(steps, TODAY)).toEqual({ shown: [], done: [], total: 0 })
+    expect(openInOrder(steps, TODAY)).toEqual([])
+    expect(toDoCount([step('Oat drink', { list: 'shopping' })], TODAY)).toBe(0)
   })
 })
 

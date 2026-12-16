@@ -3,8 +3,8 @@
 // in the same kind of situation. So a step keeps its activity and comes back when you write about that activity
 // again: nothing nags on a schedule, and nothing asks to be ticked daily (habits form from a steady cue; a missed
 // day doesn't undo them, Lally 2010).
-import type { IntentionKind, Step, StepKind, StepStatus } from '../db/types'
-import { addDays, shortDay, toDateKey } from '../lib/dates'
+import type { IntentionKind, Step, StepKind, StepPriority, StepRepeat, StepStatus } from '../db/types'
+import { addDays, addMonths, shortDay, toDateKey } from '../lib/dates'
 import { intentionLabel } from './intentions'
 import { SHOPPING } from './todoLists'
 
@@ -122,8 +122,26 @@ export function isStale(step: Step, now: number): boolean {
   return step.status === 'active' && now - step.updatedAt > STALE_DAYS * 86_400_000
 }
 
-// The to-do list on Today (v0.67, owner): typed or dictated, one to-do a line. No alerts, repeats or priorities, and
-// nothing counts what was missed (DECISIONS, "Never").
+// The to-do list (v0.67, owner): typed or dictated, one to-do a line. Repeats and High / Medium / Low came in v0.70
+// (owner). No alerts, and nothing counts what was missed (DECISIONS, "Never").
+
+export const PRIORITIES: { value: StepPriority; label: string }[] = [
+  { value: 'high', label: 'High' },
+  { value: 'medium', label: 'Medium' },
+  { value: 'low', label: 'Low' },
+]
+
+/**
+ * The day a repeating to-do is next for: a week or a month after the day it was for (or after today, if it had none),
+ * and always after today, so one ticked late doesn't arrive already overdue.
+ */
+export function nextDue(due: string | undefined, repeat: StepRepeat, today: string): string {
+  const from = due ?? today
+  for (let n = 1; ; n++) {
+    const next = repeat === 'week' ? addDays(from, 7 * n) : addMonths(from, n)
+    if (next > today) return next
+  }
+}
 
 /** A list mark at the start of a line ("- ", "• "), which isn't part of the to-do. */
 const LIST_MARK = /^[-*•○]\s+/
@@ -135,26 +153,19 @@ export function splitToDos(text: string): string[] {
     .filter((line) => line !== '')
 }
 
-/** How many Today shows. */
-export const TODAY_LIMIT = 3
-
 /**
- * What Today shows: up to three one-off to-dos, those due today or earlier first (the oldest day first), then those
- * with no day (the newest first). Later days wait in the whole list. `total` counts every one-off still to do.
- * `done` is every one-off ticked today, the last ticked first: they stay, crossed out, until the day ends.
- * With a list chosen (v0.69), only its to-dos, and every one of them: later days come last.
+ * The one-offs still to do, in order: due today or earlier first (the oldest day first), then those with no day (the
+ * newest first), then later days.
  */
-export function toDosForToday(steps: readonly Step[], today: string, list?: string): { shown: Step[]; done: Step[]; total: number } {
-  const inList = list === undefined ? steps : steps.filter((s) => s.list === list)
-  const open = inList.filter((s) => s.status === 'active' && s.kind === 'once')
-  const due = open.filter((s) => s.due && s.due <= today).sort((a, b) => a.due!.localeCompare(b.due!) || b.createdAt - a.createdAt)
-  const anyDay = open.filter((s) => !s.due).sort((a, b) => b.createdAt - a.createdAt)
-  const done = inList
-    .filter((s) => s.status === 'done' && s.kind === 'once' && s.finishedAt !== null && toDateKey(new Date(s.finishedAt)) === today)
-    .sort((a, b) => b.finishedAt! - a.finishedAt!)
-  if (list === undefined) return { shown: [...due, ...anyDay].slice(0, TODAY_LIMIT), done, total: open.length }
-  const later = open.filter((s) => s.due && s.due > today).sort((a, b) => a.due!.localeCompare(b.due!) || b.createdAt - a.createdAt)
-  return { shown: [...due, ...anyDay, ...later], done, total: open.length }
+export function openInOrder(steps: readonly Step[], today: string): Step[] {
+  const open = steps.filter((s) => s.status === 'active' && s.kind === 'once')
+  const day = (s: Step) => (!s.due ? 1 : s.due <= today ? 0 : 2)
+  return open.sort((a, b) => day(a) - day(b) || (a.due ?? '').localeCompare(b.due ?? '') || b.createdAt - a.createdAt)
+}
+
+/** How many Today's line says: one-offs that could be done today. What to buy is counted on its own list. */
+export function toDoCount(steps: readonly Step[], today: string): number {
+  return openInOrder(steps, today).filter((s) => s.list !== SHOPPING && !(s.due && s.due > today)).length
 }
 
 export function dayLabel(due: string, today: string): string {

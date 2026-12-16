@@ -36,7 +36,7 @@ export function NextStep({ entry, onRemember }: { entry: Entry; onRemember: () =
     return (
       <section className="entry-parts" aria-label="Next step">
         {linked.map((s) => (
-          <a key={s.id} className="part-row" href={hashFor('insights', 'steps')}>
+          <a key={s.id} className="part-row" href={hashFor('todo')}>
             <span className="part-label">Next step</span>{' '}
             <span className="part-value">{stepLine(s)}</span>
             <span className="part-chevron" aria-hidden="true"><Icon name="chevron-right" size={16} /></span>

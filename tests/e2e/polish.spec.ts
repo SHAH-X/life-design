@@ -172,7 +172,7 @@ test('R13, R14: list dividers are inset 20px on Today too; the active tab is one
   await expect(page.locator('.entry-list li + li').first()).toBeVisible()
   expect(await style(page.locator('.entry-list li + li').first(), ['left', 'right', 'height'], '::before')).toEqual({ left: '20px', right: '20px', height: '1px' })
   expect(await page.locator('.entry-list li + li').first().evaluate((el) => getComputedStyle(el).borderTopWidth)).toBe('0px')
-  for (const tab of ['Today', 'Logs', 'Money', 'Insights', 'More']) {
+  for (const tab of ['Today', 'Logs', 'To do', 'Money', 'Insights', 'More']) {
     await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: tab }).click()
     const icon = page.locator('nav.tabbar a[aria-current="page"] svg')
     await expect(icon).toBeVisible()

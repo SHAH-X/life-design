@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { applyImport, BACKUP_SCHEMA_VERSION, createBackup, detectFile, planImport } from '../../src/db/backup'
 import { type LifeDesignDB, openDb } from '../../src/db/db'
 import { addToDos, mergeSteps, updateStep } from '../../src/db/repo'
-import { toDosForToday } from '../../src/domain/steps'
+import { openInOrder } from '../../src/domain/steps'
 
 let n = 0
 const open: LifeDesignDB[] = []
@@ -27,7 +27,7 @@ describe('addToDos', () => {
     const saved = await database.steps.toArray()
     expect(saved).toHaveLength(2)
     for (const s of saved) expect(s).toMatchObject({ kind: 'once', status: 'active', due: '2026-12-16', entryIds: [], activity: '' })
-    expect(toDosForToday(saved, '2026-12-16').shown.map((s) => s.text)).toEqual(['Pay the water bill', 'Call the dentist'])
+    expect(openInOrder(saved, '2026-12-16').map((s) => s.text)).toEqual(['Pay the water bill', 'Call the dentist'])
   })
 
   it('saves no day when none was chosen, and nothing for empty words', async () => {
@@ -46,20 +46,6 @@ describe('addToDos', () => {
     expect((await database.steps.get(a!.id))?.due).toBe('2026-12-20')
     await updateStep(a!.id, { due: undefined }, database)
     expect('due' in (await database.steps.get(a!.id))!).toBe(false)
-  })
-})
-
-describe('ticked today', () => {
-  it('stays on Today until the day ends, the last ticked first, and not after', async () => {
-    await addToDos('Buy stamps\nCall the dentist\nPost the parcel', undefined, database)
-    const [a, b] = (await database.steps.toArray()).sort((x, y) => y.createdAt - x.createdAt)
-    const at = (day: number, hour: number) => new Date(2026, 11, day, hour).getTime()
-    await database.steps.update(a!.id, { status: 'done', finishedAt: at(16, 9) })
-    await database.steps.update(b!.id, { status: 'done', finishedAt: at(16, 11) })
-    const saved = await database.steps.toArray()
-    expect(toDosForToday(saved, '2026-12-16').done.map((s) => s.text)).toEqual(['Call the dentist', 'Buy stamps'])
-    expect(toDosForToday(saved, '2026-12-16').total).toBe(1)
-    expect(toDosForToday(saved, '2026-12-17').done).toEqual([])
   })
 })
 

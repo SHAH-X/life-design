@@ -91,7 +91,7 @@ test('no link in the app opens a file inside the app (on iPhone that left the ap
     'insights',
     'insights/learning',
     'insights/weeks',
-    'insights/steps',
+    'todo',
     'insights/review',
     'more',
     'more/reminders',

@@ -1,6 +1,6 @@
 // Hash-based routes (#/today, #/review/<id>) keep GitHub Pages happy (no 404 on reload) and work offline.
 
-export const TABS = ['today', 'entries', 'ask', 'money', 'insights', 'more'] as const
+export const TABS = ['today', 'entries', 'todo', 'ask', 'money', 'insights', 'more'] as const
 export type Tab = (typeof TABS)[number]
 export const DEFAULT_TAB: Tab = 'today'
 
@@ -20,6 +20,8 @@ export function parseRoute(hash: string): Route {
   const [given = '', second] = path.split('/')
   const name = RENAMED[given] ?? given
   if (!(TABS as readonly string[]).includes(name)) return { tab: DEFAULT_TAB, sub: null }
+  // The to-do list got a tab of its own (v0.70): its old addresses open it.
+  if ((name === 'insights' && second === 'steps') || (name === 'today' && second === 'todos')) return { tab: 'todo', sub: null }
   return { tab: name as Tab, sub: second ? decodeURIComponent(second) : null, ...(given === 'shopping' ? { moneyView: 'receipts' as const } : {}) }
 }
 

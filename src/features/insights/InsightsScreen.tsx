@@ -16,7 +16,7 @@ import { useOwnWords } from '../today/useOwnWords'
 import { Evidence } from './Evidence'
 import { IdeaMapPage } from './IdeaMapPage'
 import { LifeAreas } from './LifeAreas'
-import { NextStepsCard, NextStepsPage } from './NextSteps'
+import { NextStepsCard } from './NextSteps'
 import { PatternLines } from './PatternLines'
 import { ReviewPeriod } from './ReviewPeriod'
 import { WeekReview } from './WeekReview'
@@ -53,7 +53,7 @@ interface Learning {
  * Insights (v0.13): one page that answers in order: how your week went, your life areas (v0.16) and what gives and
  * uses up your energy over the last 30 days, what you're learning and doing, then a way to look back. Nothing to choose or fill in: the app shows
  * what has something to say, and every line opens to the entries behind it. Earlier weeks (#/insights/weeks,
- * #/insights/week-…), all you're learning (#/insights/learning), next steps, the map of your ideas (#/insights/map) and
+ * #/insights/week-…), all you're learning (#/insights/learning), the map of your ideas (#/insights/map) and
  * Review a period are their own pages;
  * old links (#/insights/patterns) open Insights.
  */
@@ -87,8 +87,6 @@ export function InsightsScreen({ sub }: { sub: string | null }) {
         <WeeksPage data={data} />
       ) : sub === 'learning' ? (
         <LearningPage data={data} onOpen={open} />
-      ) : sub === 'steps' ? (
-        <NextStepsPage steps={data.steps} entries={data.byId} back={{ href: hashFor('insights'), label: 'Insights' }} />
       ) : sub === 'review' ? (
         <ReviewPeriod />
       ) : sub === 'map' ? (

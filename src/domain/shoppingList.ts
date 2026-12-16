@@ -12,7 +12,6 @@ import { dayNumber, toDateKey } from '../lib/dates'
 const DAYS = 92
 /** Bought, or listed, this many times before it is offered unasked. */
 const OFTEN = 2
-export const SUGGESTIONS = 8
 
 const CARRIER = /\bcarrier\b|\bbag\s*for\s*life\b|\bbags?\s*charge\b|^bags?$/i
 
@@ -27,7 +26,28 @@ export interface Bought {
 
 /** A till's capitals read as words: "SEMI SKIMMED MILK" → "Semi skimmed milk". */
 const readable = (name: string) => (name === name.toUpperCase() ? name.charAt(0) + name.slice(1).toLowerCase() : name)
-const keyOf = (name: string) => name.trim().replace(/\s+/g, ' ').toLowerCase()
+
+const AMOUNT = String.raw`\d+(?:[.,]\d+)?`
+/** "4 pint", "2.27L", "500 g", "6 x 330ml", "12 pack". Never a number stuck to a letter before it ("B12"). */
+const MEASURE = new RegExp(String.raw`(?<![\p{L}\p{N}.,])(?:${AMOUNT}\s*x\s*)?${AMOUNT}\s*(?:pints?|pts?|litres?|liters?|ltr|ml|cl|l|kg|g|oz|lbs?|packs?|pk|rolls?|bags?|sheets|tablets|tabs|s)(?![\p{L}\p{N}])`, 'giu')
+/** "x12", "x 6" anywhere, and "2 x" at the start. */
+const TIMES = /(?<![\p{L}\p{N}])x\s*\d+(?![\p{L}\p{N}])|^\s*\d+\s*x(?![\p{L}\p{N}])/giu
+/** A bare count at the end ("Eggs 12"), unless the number says which one it is ("size 4"). */
+const COUNT = /(?<!\b(?:size|no|stage|number|step))\s+\d+$/i
+
+/** A grocery without how much of it (owner: "milk should be same irrespective of quantity"). Its kind stays. */
+export function withoutSize(name: string): string {
+  const bare = name
+    .replace(MEASURE, ' ')
+    .replace(TIMES, ' ')
+    .replace(/\(\s*\)/g, ' ')
+    .replace(/\s+/g, ' ')
+    .replace(/^[\s,;:·-]+|[\s,;:·-]+$/g, '')
+    .replace(COUNT, '')
+  return /\p{L}/u.test(bare) ? bare : name.trim()
+}
+
+const keyOf = (name: string) => withoutSize(name).replace(/\s+/g, ' ').toLowerCase()
 
 /** Everything you've bought lately or listed before, the most often first. Items marked "Not again" are left out. */
 export function boughtBefore(receipts: readonly KnownReceipt[], steps: readonly Step[], marks: ItemMarks, today: string): Bought[] {
@@ -46,7 +66,7 @@ export function boughtBefore(receipts: readonly KnownReceipt[], steps: readonly 
     const counted = new Set<Bought>()
     for (const item of receipt.items) {
       if (item.price <= 0 || item.returned || marks[productKey(receipt.shop, item)]?.mark === 'not') continue
-      const name = readable(itemShown(item).trim())
+      const name = readable(withoutSize(itemShown(item).trim()))
       if (!name || CARRIER.test(name)) continue
       const one = note(name, receipt.date)
       // Two of the same on one receipt is one shop.
@@ -56,20 +76,19 @@ export function boughtBefore(receipts: readonly KnownReceipt[], steps: readonly 
   }
   for (const step of steps) {
     if (step.list !== SHOPPING) continue
-    note(step.text.trim(), toDateKey(new Date(step.createdAt))).listed += 1
+    note(withoutSize(step.text.trim()), toDateKey(new Date(step.createdAt))).listed += 1
   }
   return [...found.values()].sort((a, b) => b.receipts + b.listed - (a.receipts + a.listed) || b.last.localeCompare(a.last) || a.name.localeCompare(b.name))
 }
 
 /**
- * What to offer: with nothing typed, what you buy often; with something typed, anything bought before with a word
- * starting that way. `onList` is what's on the list already, which isn't offered again.
+ * What to offer: with nothing typed, what you buy often (`all` for everything bought before); with something typed,
+ * everything with a word starting that way. `onList` is what's on the list already, which isn't offered again.
  */
-export function suggest(bought: readonly Bought[], typed: string, onList: readonly string[]): Bought[] {
+export function suggest(bought: readonly Bought[], typed: string, onList: readonly string[], all = false): Bought[] {
   const taken = new Set(onList.map(keyOf))
-  const want = keyOf(typed)
+  const want = typed.trim().replace(/\s+/g, ' ').toLowerCase()
   return bought
     .filter((b) => !taken.has(keyOf(b.name)))
-    .filter((b) => (want ? ` ${keyOf(b.name)}`.includes(` ${want}`) && keyOf(b.name) !== want : b.receipts >= OFTEN || b.listed >= OFTEN))
-    .slice(0, SUGGESTIONS)
+    .filter((b) => (want ? ` ${keyOf(b.name)}`.includes(` ${want}`) : all || b.receipts >= OFTEN || b.listed >= OFTEN))
 }

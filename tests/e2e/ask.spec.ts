@@ -59,7 +59,7 @@ test.beforeEach(async ({ page }) => {
 test('Ask is no tab of its own: the dock has five, Logs opens Ask, and Ask goes back to Logs', async ({ page }) => {
   await page.goto('./#/entries')
   const dock = page.getByRole('navigation', { name: 'Main' })
-  await expect(dock.getByRole('link')).toHaveText(['Today', 'Logs', 'Money', 'Insights', 'More'])
+  await expect(dock.getByRole('link')).toHaveText(['Today', 'Logs', 'To do', 'Money', 'Insights', 'More'])
   await page.getByRole('link', { name: 'Ask your journal' }).click()
   await expect(page).toHaveURL(/#\/ask$/)
   await expect(page.getByRole('heading', { level: 1, name: 'Ask' })).toBeVisible()

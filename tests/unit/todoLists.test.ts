@@ -3,12 +3,13 @@ import 'fake-indexeddb/auto'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { applyImport, createBackup, detectFile } from '../../src/db/backup'
 import { type LifeDesignDB, openDb } from '../../src/db/db'
-import { addList, addStep, addToDos, mergeSteps, removeList, renameList } from '../../src/db/repo'
+import { addList, addStep, addToDos, mergeSteps, removeList, renameList, setStepStatus } from '../../src/db/repo'
 import type { Step } from '../../src/db/types'
 import type { KnownReceipt } from '../../src/domain/shopping'
 import { productKey } from '../../src/domain/shopping'
-import { boughtBefore, suggest } from '../../src/domain/shoppingList'
-import { lookAlikePairs, toDosForToday } from '../../src/domain/steps'
+import { boughtBefore, suggest, withoutSize } from '../../src/domain/shoppingList'
+import { lookAlikePairs, nextDue } from '../../src/domain/steps'
+import { todoIcon } from '../../src/domain/todoIcon'
 import { DEFAULT_LISTS, listNameProblem, listsOf, TODO_LISTS_SETTING } from '../../src/domain/todoLists'
 
 let n = 0
@@ -72,15 +73,50 @@ describe('lists', () => {
     expect((await lists(other)).map((l) => l.name)).toContain('Garden')
     expect((await other.steps.toArray())[0]?.list).toBe(garden.id)
   })
+})
 
-  it('shows every to-do of a chosen list, later days last, and three of all of them', async () => {
-    await addToDos('One\nTwo\nThree\nFour', undefined, database, 'work')
-    await addToDos('Next week', '2026-12-23', database, 'work')
-    await addToDos('Elsewhere', undefined, database)
-    const steps = await database.steps.toArray()
-    expect(toDosForToday(steps, '2026-12-16').shown).toHaveLength(3)
-    expect(toDosForToday(steps, '2026-12-16', 'work').shown.map((s) => s.text)).toEqual(['One', 'Two', 'Three', 'Four', 'Next week'])
-    expect(toDosForToday(steps, '2026-12-16', 'health')).toEqual({ shown: [], done: [], total: 0 })
+describe('a picture for each', () => {
+  it('goes by the words, then the list', () => {
+    expect(['Oat drink', 'Bananas', 'Pay the water bill', 'Catch up with Sam'].map((t) => todoIcon(t))).toEqual(['🥛', '🍌', '💷', '📝'])
+    expect(todoIcon('Gizmo', 'shopping')).toBe('🛒')
+    expect(todoIcon('Gizmo', 'work')).toBe('💼')
+  })
+})
+
+describe('priority and repeat', () => {
+  it('a week or a month on from its day, and always after today', () => {
+    expect(nextDue(undefined, 'week', '2026-12-16')).toBe('2026-12-23')
+    expect(nextDue('2026-12-18', 'week', '2026-12-16')).toBe('2026-12-25')
+    expect(nextDue('2026-11-01', 'week', '2026-12-16')).toBe('2026-12-20')
+    expect(nextDue('2027-01-31', 'month', '2027-01-31')).toBe('2027-02-28')
+    expect(nextDue('2026-10-20', 'month', '2026-12-16')).toBe('2026-12-20')
+  })
+
+  it('ticking a repeating one puts the next on the list, and bringing it back takes that off', async () => {
+    await addToDos('Change the sheets', undefined, database, 'work', { priority: 'high', repeat: 'week' })
+    const first = (await database.steps.toArray())[0]!
+    await setStepStatus(first.id, 'done', database)
+    let all = await database.steps.toArray()
+    const next = all.find((s) => s.status === 'active')!
+    expect(all).toHaveLength(2)
+    expect(next).toMatchObject({ text: 'Change the sheets', list: 'work', priority: 'high', repeat: 'week' })
+    expect(next.due! > new Date().toISOString().slice(0, 10)).toBe(true)
+    expect((await database.steps.get(first.id))?.repeat).toBeUndefined()
+
+    await setStepStatus(first.id, 'active', database)
+    all = await database.steps.toArray()
+    expect(all).toHaveLength(1)
+    expect(all[0]).toMatchObject({ id: first.id, status: 'active', repeat: 'week' })
+    expect(all[0]?.next).toBeUndefined()
+  })
+
+  it('go into a backup', async () => {
+    await addToDos('Change the sheets', undefined, database, undefined, { priority: 'low', repeat: 'month' })
+    const file = detectFile(JSON.stringify(await createBackup(database)))
+    if (file.format !== 'backup') throw new Error(file.format)
+    const other = fresh()
+    await applyImport(file.raw, other)
+    expect((await other.steps.toArray())[0]).toMatchObject({ priority: 'low', repeat: 'month' })
   })
 })
 
@@ -121,6 +157,24 @@ describe('what you buy often', () => {
 
   it('learns from what you put on the shopping list, with no receipts at all', () => {
     expect(names('', [], {}, [listed('Rice', 1), listed('rice', 9)])).toEqual(['rice', 'Bananas', 'Oat drink'])
+  })
+
+  it('reads a grocery without its quantity or pack size, but keeps its kind', () => {
+    const shops = [
+      receipt('2026-12-02', ['WHOLE MILK 4 PINT', 'Semi skimmed milk 2.27L', 'Eggs x12', '5% Mince 500g']),
+      receipt('2026-12-09', ['Whole milk, 6 pints', 'Semi skimmed milk 1 litre', 'Eggs (6 pack)', '5% mince 750 g']),
+    ]
+    expect(suggest(boughtBefore(shops, [], {}, '2026-12-16'), '', []).map((b) => b.name)).toEqual(['5% mince', 'Eggs', 'Semi skimmed milk', 'Whole milk'])
+    expect(suggest(boughtBefore(shops, [], {}, '2026-12-16'), '', ['Whole milk 2 pint']).map((b) => b.name)).not.toContain('Whole milk')
+    expect(['7 Up', 'Nappies size 4', 'Vitamin B12', '2 x Lemons', 'Toilet roll 9 rolls', '500g'].map(withoutSize)).toEqual(['7 Up', 'Nappies size 4', 'Vitamin B12', 'Lemons', 'Toilet roll', '500g'])
+  })
+
+  it('searches everything bought before, however many and however rarely', () => {
+    const many = [receipt('2026-12-02', Array.from({ length: 12 }, (_, i) => `Soup ${String.fromCharCode(65 + i)}`))]
+    const bought = boughtBefore(many, [], {}, '2026-12-16')
+    expect(suggest(bought, 'soup', [])).toHaveLength(12)
+    expect(suggest(bought, '', [])).toEqual([])
+    expect(suggest(bought, '', [], true)).toHaveLength(12)
   })
 
   it('never calls two things to buy the same', () => {

@@ -1570,6 +1570,10 @@ button.entry-row:focus-visible {
   gap: 4px 12px;
 }
 
+.finished-steps {
+  margin-top: 12px;
+}
+
 .finished-steps > summary {
   min-height: 44px;
   font-weight: 600;
@@ -1999,9 +2003,9 @@ input[type='search'] {
   padding: 0 12px;
 }
 
-/* The to-do add box (v0.68): the day choice and a round send button under one box. */
+/* Adding to a list (v0.70): the choices wrap, the send button (or Done) keeps its place at the right. */
 .quick-add {
-  align-items: center;
+  align-items: flex-end;
   justify-content: space-between;
 }
 
@@ -2018,12 +2022,45 @@ input[type='search'] {
   min-width: 0;
 }
 
-.footer-row > button.send {
+.footer-row > button.send,
+.footer-row > button.send-done {
   flex: 0 0 auto;
-  width: 52px;
   height: 52px;
+  border-radius: var(--radius-pill);
+}
+
+.footer-row > button.send {
+  width: 52px;
   padding: 0;
-  border-radius: 50%;
+}
+
+.footer-row > button.send-done {
+  padding: 0 16px;
+}
+
+/* A bar, not a sheet: short, no header, and the list stays readable behind it. */
+dialog.sheet.bar::backdrop {
+  background: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+dialog.sheet.bar .sheet-body {
+  padding: 14px 16px 4px;
+}
+
+dialog.sheet.bar .sheet-body > :first-child {
+  margin-top: 0;
+}
+
+dialog.sheet.bar .sheet-body p.added:empty {
+  margin: 0;
+}
+
+dialog.sheet.bar .sheet-footer {
+  padding-top: 8px;
+  padding-inline: 16px;
+  border-top: 0;
 }
 
 /* A sheet's settings as short rows: the name, then its value at the right. */
@@ -3432,16 +3469,31 @@ button.line-button:active {
   background: var(--viz-hover);
 }
 
-/* Today's to-do list (v0.67; lists and cards v0.69): the lists, a card for each to-do, and a dashed row to add one. */
-.todos {
-  margin-bottom: 16px;
+/* Today's one line to the to-do list. */
+.todo-link {
+  display: flex;
+  min-height: 52px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 0 var(--space-4);
+  padding: 0 20px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  box-shadow: var(--list-shadow);
+  color: var(--text);
+  font-weight: 500;
+  text-decoration: none;
 }
 
+/* The To do tab (v0.70): the lists as big words, rows with a picture and a circle, and a dashed row to add one. */
 .list-tabs {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
-  margin: 6px 0 10px;
+  align-items: center;
+  gap: 2px 18px;
+  margin: 0 0 var(--space-4);
 }
 
 .list-tab {
@@ -3450,25 +3502,38 @@ button.line-button:active {
   min-height: 44px;
   align-items: center;
   justify-content: center;
-  padding: 0 14px;
+  padding: 0;
   border: 0;
-  border-radius: var(--radius-pill);
   background: transparent;
   color: var(--muted);
-  font-weight: 500;
+  font-size: var(--fs-2xl);
+  font-weight: 600;
   overflow-wrap: anywhere;
 }
 
 .list-tab[aria-pressed='true'] {
-  background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--text);
+  text-decoration: underline;
+  text-decoration-color: var(--accent);
+  text-decoration-thickness: 3px;
+  text-underline-offset: 8px;
+}
+
+h2.priority-head {
+  width: fit-content;
+  margin: var(--space-4) 0 8px;
+  padding: 4px 12px;
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-pill);
+  font-size: var(--fs-sm);
+  font-weight: 600;
 }
 
 .todo-list {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 8px;
-  margin: 0;
+  margin: 0 0 8px;
   padding: 0;
   list-style: none;
 }
@@ -3481,16 +3546,15 @@ button.line-button:active {
   box-shadow: var(--list-shadow);
 }
 
-.todo-links {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.todo-links button.link {
-  min-height: 44px;
+.todo-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-pill);
+  background: var(--field);
+  font-size: var(--fs-xl);
 }
 
 /* Under the box that adds: what you've bought before. */
@@ -3501,8 +3565,37 @@ button.line-button:active {
   overflow-wrap: anywhere;
 }
 
-.often-chip:disabled {
+/* Under the shopping list: a search, then a row for each thing with a + at the right. */
+.suggestions {
+  margin-top: var(--space-6);
+}
+
+.suggestions input {
+  width: 100%;
+}
+
+button.suggestion {
+  display: flex;
+  width: 100%;
+  min-height: 52px;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 16px 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  text-align: left;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+
+button.suggestion:disabled {
   color: var(--muted);
+}
+
+.suggestion-name {
+  flex: 1;
+  min-width: 0;
 }
 
 /* One row on Today: ready-made questions by theme. */
@@ -3529,6 +3622,7 @@ button.questions-open {
 button.todo-add {
   width: 100%;
   min-height: 52px;
+  margin-top: 4px;
   padding: 0 20px;
   border: 1.5px dashed var(--control-border);
   border-radius: var(--radius-md);
@@ -3540,8 +3634,9 @@ button.todo-add {
 .todo-row {
   display: flex;
   align-items: center;
-  gap: 4px;
-  padding: 0 16px 0 8px;
+  gap: 10px;
+  padding: 0 8px 0 12px;
+  background: var(--surface);
 }
 
 .todo-tick {
@@ -3568,19 +3663,16 @@ button.todo-add {
   background: var(--accent);
 }
 
-.todo-words.done span {
-  text-decoration: line-through;
-}
-
 .todo-words {
   display: flex;
   flex: 1;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 2px;
   min-width: 0;
   min-height: 56px;
-  padding: 10px 4px;
+  padding: 10px 0;
   border: 0;
   border-radius: 0;
   background: transparent;
@@ -3589,8 +3681,8 @@ button.todo-add {
   overflow-wrap: anywhere;
 }
 
-.todo-day {
-  flex: none;
+.todo-words.done .todo-text {
+  text-decoration: line-through;
 }
 
 h2.section-title {

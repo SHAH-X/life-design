@@ -25,7 +25,7 @@ async function keepStep(page: Page, writing: string, choice: string, words: stri
   return view
 }
 
-const stepsPage = (page: Page) => page.goto('./#/insights/steps')
+const stepsPage = (page: Page) => page.goto('./#/todo')
 
 test('a next step joins the list, says where it came from, and a one-off is ticked off there', async ({ page }) => {
   const view = await keepStep(page, 'The team meeting ran over again', 'Try something differently', 'Ask for an agenda first', 'before the meeting')
@@ -38,12 +38,11 @@ test('a next step joins the list, says where it came from, and a one-off is tick
   await page.getByRole('link', { name: 'All to-dos' }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'To do' })).toBeVisible()
   const row = page.getByRole('button', { name: /^Before the meeting: Ask for an agenda first/ })
-  await expect(row).toContainText('Once · from Free writing')
+  await expect(row).toContainText('from Free writing')
 
-  await row.click()
-  await page.getByRole('dialog', { name: 'To-do' }).getByRole('button', { name: 'I did it' }).click()
+  await page.getByRole('button', { name: 'Tick off Ask for an agenda first' }).click()
   await expect(page.getByText('Nothing yet.')).toBeVisible()
-  await page.getByText('Finished (1)').click()
+  await page.getByText('Done (1)').click()
   await expect(page.getByRole('button', { name: /^Before the meeting: Ask for an agenda first/ })).toContainText('Done')
 })
 
@@ -68,31 +67,37 @@ test('keeping a step that looks like one you have joins it, instead of adding an
 
 test('add one by hand, change it, merge two that say the same, and swipe to delete with Undo', async ({ page }) => {
   await stepsPage(page)
-  await page.getByRole('button', { name: '+ Add a to-do' }).click()
-  let sheet = page.getByRole('dialog', { name: 'New to-do' })
-  await sheet.getByLabel('What will you do?').fill('Read before bed')
+  const add = async (words: string) => {
+    await page.getByRole('button', { name: 'Add it to your list +' }).click()
+    const bar = page.getByRole('dialog', { name: 'Add to your list' })
+    await bar.getByLabel('What needs doing?').fill(words)
+    await bar.getByRole('button', { name: 'Add', exact: true }).click()
+    await expect(bar.getByRole('status')).toHaveText(`Added: ${words}`)
+    // A second tap straight after sending is meant for the arrow, so Done waits a moment.
+    await page.waitForTimeout(350)
+    await bar.getByRole('button', { name: 'Done', exact: true }).click()
+    await expect(bar).toHaveCount(0)
+  }
+  const sheet = page.getByRole('dialog', { name: 'To-do' })
+  await add('Read before bed')
+  await page.getByRole('button', { name: /^Read before bed/ }).click()
   await sheet.getByLabel('When').fill('at 10pm')
   await sheet.getByLabel('Repeats').selectOption('ongoing')
-  await sheet.getByRole('button', { name: 'Keep' }).click()
+  await sheet.getByRole('button', { name: 'Save' }).click()
   const reading = page.getByRole('button', { name: /^At 10pm: Read before bed/ })
-  await expect(reading).toContainText('Ongoing · added by you')
+  await expect(reading).toContainText('Ongoing')
 
-  // A look-alike, kept anyway, then merged.
-  await page.getByRole('button', { name: '+ Add a to-do' }).click()
-  sheet = page.getByRole('dialog', { name: 'New to-do' })
-  await sheet.getByLabel('What will you do?').fill('Read for 20 minutes before bed')
-  await sheet.getByRole('button', { name: 'Keep' }).click()
-  await sheet.getByRole('button', { name: 'Different' }).click()
+  // A look-alike, then merged.
+  await add('Read for 20 minutes before bed')
   const alike = page.getByRole('region', { name: 'These look alike' })
   await expect(alike).toContainText('“Read before bed”')
   await expect(alike).toContainText('“Read for 20 minutes before bed”')
   await alike.getByRole('button', { name: 'Merge' }).click()
   await expect(alike).toHaveCount(0)
-  await expect(page.locator('main .entry-list').getByRole('button', { name: /bed/ })).toHaveCount(1)
+  await expect(page.locator('main .todo-list').getByRole('button', { name: /bed/ }).filter({ hasText: 'bed' })).toHaveCount(1)
 
   // Change it.
   await reading.click()
-  sheet = page.getByRole('dialog', { name: 'To-do' })
   await sheet.getByLabel('What will you do?').fill('Read a chapter before bed')
   await sheet.getByRole('button', { name: 'Save' }).click()
   const chapter = page.getByRole('button', { name: /^At 10pm: Read a chapter before bed/ })

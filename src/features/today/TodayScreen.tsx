@@ -1,4 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks'
+import { hashFor } from '../../lib/route'
+import { toDoCount } from '../../domain/steps'
 import { useEffect, useState } from 'react'
 import { Notices, useExportNudge, useMoneyNotice } from '../../app/Notices'
 import { isBackAfterBreak } from '../../app/welcome'
@@ -19,8 +21,6 @@ import { useOwnWords } from './useOwnWords'
 import { Provoker } from './Provoker'
 import { useProvoker } from './useProvoker'
 import { useToday } from './useToday'
-import { ToDos } from './ToDos'
-import { useTodoLists } from './useTodoLists'
 import { Icon } from '../../ui/Icon'
 
 const byTimeOfDay = (a: Entry, b: Entry) => PART_ORDER[a.part] - PART_ORDER[b.part] || a.createdAt - b.createdAt
@@ -48,7 +48,6 @@ export function TodayScreen() {
   const suggestions = useLiveQuery(() => loadSuggestions(), [], NO_SUGGESTIONS)
   const provoker = useProvoker(today)
   const steps = useLiveQuery(() => db.steps.toArray(), [])
-  const lists = useTodoLists()
   const isToday = date === today
 
   // Render only once everything has loaded, so nothing jumps under your finger.
@@ -62,12 +61,12 @@ export function TodayScreen() {
     own === undefined ||
     lastEntryDate === undefined ||
     provoker === undefined ||
-    steps === undefined ||
-    lists === undefined
+    steps === undefined
   ) {
     return <Loading />
   }
   const sorted = [...entries].sort(byTimeOfDay)
+  const toDos = toDoCount(steps, today)
   // After a few days away: no counts or streaks, just a way back in.
   const welcomeBack = isToday && sorted.length === 0 && isBackAfterBreak(lastEntryDate, today)
 
@@ -110,7 +109,13 @@ export function TodayScreen() {
           </span>
           <span className="capture-mark" aria-hidden="true"><Icon name="pen" size={20} /></span>
         </button>
-        {isToday ? <ToDos steps={steps} lists={lists} today={today} /> : null}
+        {/* One line to the list, which has its own tab (v0.70, owner). */}
+        {isToday && toDos ? (
+          <a className="todo-link" href={hashFor('todo')}>
+            {toDos} to do
+            <Icon name="chevron-right" size={16} />
+          </a>
+        ) : null}
         {sorted.length === 0 ? null : (
           <ul className="entry-list">
             {sorted.map((entry) => (

@@ -47,12 +47,12 @@ test.describe('the provoker', () => {
     await expect(question(page)).toHaveCount(0)
   })
 
-  test('"Done already" finishes the next step, as "I did it" in Insights does', async ({ page }, testInfo) => {
+  test('"Done already" finishes the next step, as its circle on To do does', async ({ page }, testInfo) => {
     await restoreBackup(page, testInfo.outputPath('step.json'), backupWith({ steps: [staleStep('Walk after dinner')] }))
     await page.goto('./#/today')
     await question(page).getByRole('button', { name: 'Done already' }).click()
     await expect(question(page)).toHaveCount(0)
-    await page.goto('./#/insights/steps')
+    await page.goto('./#/todo')
     await expect(page.getByText(/Walk after dinner/)).toHaveCount(1)
     await expect(page.getByRole('heading', { name: 'Not touched lately' })).toHaveCount(0)
   })

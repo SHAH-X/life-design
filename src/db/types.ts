@@ -58,6 +58,11 @@ export type StepKind = 'once' | 'ongoing'
 /** Working on it, done (once), or stopped. */
 export type StepStatus = 'active' | 'done' | 'stopped'
 
+/** How urgent you say a to-do is (v0.70). Never worked out, and never a score of you. */
+export type StepPriority = 'high' | 'medium' | 'low'
+/** A one-off that comes back after it's ticked off (v0.70). */
+export type StepRepeat = 'week' | 'month'
+
 /** A to-do: a next step you decided to do or try (v0.11), or one added on Today (v0.67). Managed in Insights → To do. */
 export interface Step {
   id: string
@@ -78,6 +83,12 @@ export interface Step {
   due?: string
   /** The id of the list it is on (v0.69, `domain/todoLists.ts`); left out for none. */
   list?: string
+  /** High, Medium or Low (v0.70); left out when you haven't said. */
+  priority?: StepPriority
+  /** Ticking it off puts the next one on the list, a week or a month on (v0.70). */
+  repeat?: StepRepeat
+  /** On a ticked one: the id of the one its repeat made, so Undo can take it back. */
+  next?: string
 }
 
 /** One journal entry: an activity (Good Time Journal) or free writing. */

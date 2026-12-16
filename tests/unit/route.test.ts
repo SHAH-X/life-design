@@ -24,6 +24,11 @@ describe('parseHash', () => {
 })
 
 describe('parseRoute', () => {
+  it('opens the To do tab for the addresses the list had before it got one', async () => {
+    const { parseRoute } = await import('../../src/lib/route')
+    for (const old of ['#/insights/steps', '#/today/todos', '#/todo']) expect(parseRoute(old)).toEqual({ tab: 'todo', sub: null })
+  })
+
   it('reads an optional second part, such as a week on Insights', async () => {
     const { parseRoute, hashFor } = await import('../../src/lib/route')
     expect(parseRoute('#/insights/week-2026-10-19')).toEqual({ tab: 'insights', sub: 'week-2026-10-19' })

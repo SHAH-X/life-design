@@ -466,6 +466,9 @@ export function isStep(x: unknown): x is Step {
     isStr(x.activity) &&
     isOptional(x.due, isDateKey) &&
     isOptional(x.list, isNonEmptyStr) &&
+    isOptional(x.priority, isOneOf(['high', 'medium', 'low'])) &&
+    isOptional(x.repeat, isOneOf(['week', 'month'])) &&
+    isOptional(x.next, isNonEmptyStr) &&
     (x.finishedAt === null || isNum(x.finishedAt)) &&
     hasTimes(x)
   )

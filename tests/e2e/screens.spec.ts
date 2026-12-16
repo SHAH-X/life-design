@@ -107,34 +107,34 @@ for (const scheme of ['light'] as const) {
       await look(page, at('entry-saved'))
       await sheet.getByRole('button', { name: 'Done', exact: true }).click()
       await look(page, at('today'))
-      // The to-do list (v0.67): its sheet with the keyboard up, then Today with one on it.
-      await page.getByRole('button', { name: '+ Something to do' }).click()
-      const toDo = page.getByRole('dialog', { name: 'Something to do' })
-      await lookWithKeyboard(page, at('todo-add'), toDo.getByLabel(/^What needs doing/))
-      await toDo.getByLabel(/^What needs doing/).fill('Call the dentist')
+      // To do (v0.70): the add bar with the keyboard up, one on the list, its sheet, a new list, the shopping bar.
+      await page.goto('./#/todo')
+      const addRow = page.getByRole('button', { name: 'Add it to your list +' })
+      await addRow.click()
+      const toDo = page.getByRole('dialog', { name: 'Add to your list' })
+      await lookWithKeyboard(page, at('todo-add'), toDo.getByLabel('What needs doing?'))
+      await toDo.getByLabel('What needs doing?').fill('Call the dentist')
       await toDo.getByRole('button', { name: 'Add', exact: true }).click()
-      await toDo.getByRole('button', { name: 'Close' }).click()
-      await look(page, at('today-todo'))
+      await page.waitForTimeout(350)
+      await toDo.getByRole('button', { name: 'Done', exact: true }).click()
+      await look(page, at('todo-page'))
       await page.getByRole('button', { name: /^Call the dentist/ }).click()
       const change = page.getByRole('dialog', { name: 'To-do' })
       await look(page, at('todo-change'))
       await lookWithKeyboard(page, at('todo-change-when'), change.getByLabel('When'))
       await change.getByRole('button', { name: 'Close' }).click()
-      // Lists (v0.69): a new one of your own, the shopping add with what you buy, the whole list's page.
       const listTabs = page.getByRole('group', { name: 'Lists' })
       await listTabs.getByRole('button', { name: 'New list' }).click()
       const newList = page.getByRole('dialog', { name: 'New list' })
       await lookWithKeyboard(page, at('todo-new-list'), newList.getByLabel('List name'))
       await newList.getByRole('button', { name: 'Close' }).click()
       await listTabs.getByRole('button', { name: 'Shopping', exact: true }).click()
-      await page.getByRole('button', { name: '+ Something to do' }).click()
-      await lookWithKeyboard(page, at('todo-shopping'), toDo.getByLabel(/^What needs doing/))
-      await toDo.getByRole('button', { name: 'Close' }).click()
+      await addRow.click()
+      await lookWithKeyboard(page, at('todo-shopping'), toDo.getByLabel('What needs doing?'))
+      await toDo.getByRole('button', { name: 'Done', exact: true }).click()
       await listTabs.getByRole('button', { name: 'All', exact: true }).click()
-      await page.getByRole('link', { name: /^See all/ }).click()
-      await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
-      await look(page, at('todo-page'))
       await page.goto('./#/today')
+      await look(page, at('today-todo'))
       await page.getByRole('button', { name: 'Questions to think about' }).click()
       await look(page, at('questions'))
       await page.getByRole('dialog', { name: 'Questions to think about' }).getByRole('button', { name: 'Close' }).click()
@@ -169,7 +169,7 @@ for (const scheme of ['light'] as const) {
       for (const [route, heading] of [
         ['entries', 'Logs'],
         ['insights', 'Insights'],
-        ['insights/steps', 'To do'],
+        ['todo', 'To do'],
         ['insights/review', 'Review a period'],
         ['insights/learning', "What you're learning"],
         ['insights/weeks', 'Earlier weeks'],
