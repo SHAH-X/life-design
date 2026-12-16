@@ -12,7 +12,7 @@ import {
   stepLine,
   stepsForActivity,
   stepsFromIntentions,
-  openInOrder, todayToDos,
+  comingSaturday, openInOrder, todayToDos,
 } from '../../src/domain/steps'
 
 // Next steps you can manage (v0.11). Fictional example data.
@@ -178,5 +178,23 @@ describe('a to-do with a day', () => {
     expect(dayLabel('2026-12-16', '2026-12-16')).toBe('Today')
     expect(dayLabel('2026-12-17', '2026-12-16')).toBe('Tomorrow')
     expect(dayLabel('2026-12-18', '2026-12-16')).toMatch(/18/)
+  })
+})
+
+describe('one-tap days and Someday (v0.73)', () => {
+  const now = new Date(2026, 9, 14, 10).getTime()
+
+  it('takes Weekend as the coming Saturday, and next Saturday once the weekend is here', () => {
+    expect(comingSaturday('2026-10-14')).toBe('2026-10-17')
+    expect(comingSaturday('2026-10-16')).toBe('2026-10-17')
+    expect(comingSaturday('2026-10-17')).toBe('2026-10-24')
+    expect(comingSaturday('2026-10-18')).toBe('2026-10-24')
+  })
+
+  it('keeps a Someday one off the list and off Today, and never asks Keep or Finish about it', () => {
+    const later = step('Learn to juggle', { someday: true, updatedAt: now - (STALE_DAYS + 5) * DAY })
+    expect(openInOrder([later], '2026-10-14')).toEqual([])
+    expect(todayToDos([{ ...later, updatedAt: now }], '2026-10-14', now)).toEqual([])
+    expect(isStale(later, now)).toBe(false)
   })
 })

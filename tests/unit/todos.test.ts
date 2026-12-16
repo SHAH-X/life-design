@@ -3,7 +3,7 @@ import 'fake-indexeddb/auto'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { applyImport, BACKUP_SCHEMA_VERSION, createBackup, detectFile, planImport } from '../../src/db/backup'
 import { type LifeDesignDB, openDb } from '../../src/db/db'
-import { addToDos, mergeSteps, updateStep } from '../../src/db/repo'
+import { addToDos, mergeSteps, setStepStatus, updateStep } from '../../src/db/repo'
 import { openInOrder } from '../../src/domain/steps'
 
 let n = 0
@@ -69,5 +69,37 @@ describe('a backup', () => {
     if (file.format !== 'backup') throw new Error(file.format)
     const plan = await planImport(file.raw, fresh())
     expect(plan.tables.steps.skipped).toBe(1)
+  })
+})
+
+describe('Someday (v0.73)', () => {
+  it('is saved with no day, and a day or none takes it back off Someday', async () => {
+    await addToDos('Learn to juggle', undefined, database, undefined, { someday: true })
+    const [made] = await database.steps.toArray()
+    expect(made?.someday).toBe(true)
+    await updateStep(made!.id, { due: '2026-12-20', someday: undefined }, database)
+    const after = await database.steps.get(made!.id)
+    expect(after?.due).toBe('2026-12-20')
+    expect('someday' in after!).toBe(false)
+  })
+
+  it('a repeating one ticked off Someday has its next on a day, not on Someday', async () => {
+    await addToDos('Sort the photos', undefined, database, undefined, { someday: true, repeat: 'week' })
+    const [made] = await database.steps.toArray()
+    await setStepStatus(made!.id, 'done', database)
+    const next = (await database.steps.toArray()).find((s) => s.status === 'active')
+    expect(next?.due).toBeDefined()
+    expect('someday' in next!).toBe(false)
+  })
+
+  it('is kept by a backup, in a new format so an older version does not drop it', async () => {
+    await addToDos('Learn to juggle', undefined, database, undefined, { someday: true })
+    const backup = await createBackup(database)
+    expect(BACKUP_SCHEMA_VERSION).toBeGreaterThanOrEqual(24)
+    const file = detectFile(JSON.stringify(backup))
+    if (file.format !== 'backup') throw new Error(file.format)
+    const other = fresh()
+    await applyImport(file.raw, other)
+    expect((await other.steps.toArray())[0]?.someday).toBe(true)
   })
 })

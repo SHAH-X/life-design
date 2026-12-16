@@ -7,7 +7,7 @@ import { PRIORITIES, splitToDos } from '../../domain/steps'
 import { SHOPPING, type TodoList } from '../../domain/todoLists'
 import { Dialog } from '../../ui/Dialog'
 import { Icon } from '../../ui/Icon'
-import { useDayField } from '../today/DayField'
+import { useWhen, type When } from './useWhen'
 
 /** A second tap this soon is meant for what was there, not what is now in its place. */
 const TAP_REST_MS = 300
@@ -31,12 +31,12 @@ interface Props {
 export function AddBar({ lists, initialList, bought, onList, onClose }: Props) {
   const textId = useId()
   const [text, setText] = useState('')
-  const [due, setDue] = useState('')
+  const [when, setWhen] = useState<When>({ due: '', someday: false })
   const [list, setList] = useState(initialList ?? '')
   const [priority, setPriority] = useState<StepPriority | ''>('')
   const [repeat, setRepeat] = useState<StepRepeat | ''>('')
   const [added, setAdded] = useState('')
-  const day = useDayField(due, setDue)
+  const day = useWhen(when, setWhen)
   const saving = useRef(false)
   const sent = useRef(-TAP_REST_MS)
   const lines = splitToDos(text)
@@ -45,9 +45,13 @@ export function AddBar({ lists, initialList, bought, onList, onClose }: Props) {
   const matches = shopping && typed ? suggest(bought, typed, onList).filter((b) => b.name.toLowerCase() !== typed.toLowerCase()).slice(0, MATCHES) : []
 
   const save = async (words: string) => {
-    await addToDos(words, due || undefined, db, list || undefined, { priority: priority || undefined, repeat: repeat || undefined })
+    // A grocery has no day.
+    const { due, someday } = shopping ? { due: '', someday: false } : when
+    await addToDos(words, due || undefined, db, list || undefined, { priority: priority || undefined, repeat: repeat || undefined, someday })
     const all = splitToDos(words)
-    setAdded(all.length === 1 ? `Added: ${all[0]}` : `Added ${all.length} to-dos`)
+    // One put aside goes into a folded part of the list, so say where it went.
+    const where = someday ? ' to Someday' : ''
+    setAdded(all.length === 1 ? `Added${where}: ${all[0]}` : `Added ${all.length} to-dos${where}`)
     // How urgent and how often are about that one, so the next starts without them.
     setPriority('')
     setRepeat('')
@@ -89,7 +93,6 @@ export function AddBar({ lists, initialList, bought, onList, onClose }: Props) {
                 </option>
               ))}
             </select>
-            {day.select}
             <select aria-label="Priority" value={priority} onChange={(e) => setPriority(e.target.value as StepPriority | '')}>
               <option value="">Priority</option>
               {PRIORITIES.map((p) => (
@@ -136,7 +139,12 @@ export function AddBar({ lists, initialList, bought, onList, onClose }: Props) {
           if (lines.length) void send(text, e.timeStamp)
         }}
       />
-      {day.dateInput}
+      {shopping ? null : (
+        <>
+          {day.chips}
+          {day.dateInput}
+        </>
+      )}
       {matches.length ? (
         <div className="chip-row" role="group" aria-label="Bought before">
           {matches.map(({ name }) => (

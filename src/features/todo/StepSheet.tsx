@@ -3,15 +3,15 @@ import { useUndo } from '../../app/undo'
 import { deleteStep, mergeSteps, restoreStep, setStepStatus, updateStep } from '../../db/repo'
 import type { Entry, Step, StepKind, StepPriority } from '../../db/types'
 import { PRIORITIES, stepLine } from '../../domain/steps'
-import type { TodoList } from '../../domain/todoLists'
+import { SHOPPING, type TodoList } from '../../domain/todoLists'
 import { Dialog } from '../../ui/Dialog'
 import { Evidence } from '../insights/Evidence'
-import { useDayField } from '../today/DayField'
+import { useWhen, type When } from './useWhen'
 
 type Repeats = 'once' | 'week' | 'month' | 'ongoing'
 
 /**
- * Change a to-do: its words, then a short row each for list, day, when and how often (v0.68). Stop an ongoing one, take
+ * Change a to-do: its words, then a short row each for list, when (one-tap days, v0.73), moment and how often (v0.68). Stop an ongoing one, take
  * a finished one up again, merge or delete it. A one-off is ticked by its circle on the list; new ones come from the bar.
  */
 export function StepSheet(props: { step: Step; steps: readonly Step[]; lists: readonly TodoList[]; entries: ReadonlyMap<string, Entry>; onClose: () => void }) {
@@ -30,14 +30,18 @@ export function StepSheet(props: { step: Step; steps: readonly Step[]; lists: re
   const kind: StepKind = repeats === 'ongoing' ? 'ongoing' : 'once'
   const repeat = repeats === 'week' || repeats === 'month' ? repeats : undefined
   const [priority, setPriority] = useState<StepPriority | ''>(step.priority ?? '')
-  const [due, setDue] = useState(step.due ?? '')
-  const day = useDayField(due, setDue)
+  const [chosenWhen, setChosenWhen] = useState<When>({ due: step.due ?? '', someday: Boolean(step.someday) })
+  const day = useWhen(chosenWhen, setChosenWhen)
   const [list, setList] = useState(step.list ?? '')
+  // A grocery has no day.
+  const shopping = list === SHOPPING
+  const due = shopping ? '' : chosenWhen.due
+  const someday = !shopping && chosenWhen.someday
   const others = steps.filter((s) => s.status === 'active' && s.id !== step.id)
 
   const save = async () => {
-    if (text.trim() !== step.text || when.trim() !== step.when || kind !== step.kind || due !== (step.due ?? '') || list !== (step.list ?? '') || repeat !== step.repeat || priority !== (step.priority ?? ''))
-      await updateStep(step.id, { text: text.trim(), when: when.trim(), kind, due: due || undefined, list: list || undefined, repeat, priority: priority || undefined })
+    if (text.trim() !== step.text || when.trim() !== step.when || kind !== step.kind || due !== (step.due ?? '') || someday !== Boolean(step.someday) || list !== (step.list ?? '') || repeat !== step.repeat || priority !== (step.priority ?? ''))
+      await updateStep(step.id, { text: text.trim(), when: when.trim(), kind, due: due || undefined, someday: someday || undefined, list: list || undefined, repeat, priority: priority || undefined })
     onClose()
   }
 
@@ -79,18 +83,20 @@ export function StepSheet(props: { step: Step; steps: readonly Step[]; lists: re
             ))}
           </select>
         </div>
-        <div className="field-row">
-          <label htmlFor={day.id}>Day</label>
-          {day.select}
-        </div>
-        {day.dateInput ? (
+        {shopping ? null : (
+          <div className="field-row when-row">
+            <span aria-hidden="true">When</span>
+            {day.chips}
+          </div>
+        )}
+        {!shopping && day.dateInput ? (
           <div className="field-row">
             <label htmlFor={day.dateId}>Date</label>
             {day.dateInput}
           </div>
         ) : null}
         <div className="field-row">
-          <label htmlFor={whenId}>When</label>
+          <label htmlFor={whenId}>Moment</label>
           <input id={whenId} value={when} maxLength={80} placeholder="e.g. after dinner" onChange={(e) => setWhen(e.target.value)} />
         </div>
         <div className="field-row">

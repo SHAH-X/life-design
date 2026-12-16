@@ -89,6 +89,8 @@ export interface Step {
   repeat?: StepRepeat
   /** On a ticked one: the id of the one its repeat made, so Undo can take it back. */
   next?: string
+  /** Put aside with no day (v0.73): off the list and Today until given one. */
+  someday?: true
 }
 
 /** One journal entry: an activity (Good Time Journal) or free writing. */

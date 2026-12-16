@@ -121,7 +121,7 @@ for (const scheme of ['light'] as const) {
       await page.getByRole('button', { name: /^Call the dentist/ }).click()
       const change = page.getByRole('dialog', { name: 'To-do' })
       await look(page, at('todo-change'))
-      await lookWithKeyboard(page, at('todo-change-when'), change.getByLabel('When'))
+      await lookWithKeyboard(page, at('todo-change-when'), change.getByLabel('Moment'))
       await change.getByRole('button', { name: 'Close' }).click()
       const listTabs = page.getByRole('group', { name: 'Lists' })
       await listTabs.getByRole('button', { name: 'New list' }).click()

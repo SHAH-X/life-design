@@ -30,7 +30,7 @@ const byRecent = (a: Step, b: Step) => b.updatedAt - a.updatedAt
 
 /**
  * To do, its own tab (v0.70, owner, after Tiimo): the lists as big words across the top, what's to do under High,
- * Medium and Low (Shopping by aisle, and one card for it under All, v0.71), a row to add one (the list stays in view), shopping suggestions, and what's done folded at the foot.
+ * Medium and Low (Shopping by aisle, and one card for it under All, v0.71), a row to add one (the list stays in view), shopping suggestions, and what's put aside for someday (v0.73) and what's done folded at the foot.
  * It holds the next steps kept from your writing too (v0.11).
  */
 export function TodoScreen() {
@@ -63,7 +63,8 @@ function Board({ steps: every, sorts, entries, lists, bought, today }: { steps: 
   const steps = chosen ? every.filter((s) => s.list === chosen.id) : every
   const working = steps.filter((s) => s.status === 'active')
   const stale = working.filter((s) => isStale(s, now)).sort(byRecent)
-  const fresh = working.filter((s) => !isStale(s, now))
+  const fresh = working.filter((s) => !isStale(s, now) && !s.someday)
+  const later = working.filter((s) => s.someday).sort(byRecent)
   const open = openInOrder(fresh, today)
   const ongoing = fresh.filter((s) => s.kind === 'ongoing').sort(byRecent)
   // A ticked grocery isn't a thing done: it's offered again under Suggestions, and Undo covers a slip (owner).
@@ -191,7 +192,7 @@ function Board({ steps: every, sorts, entries, lists, bought, today }: { steps: 
           <Icon name="chevron-right" />
         </button>
       ) : null}
-      {open.length || ongoing.length ? null : (
+      {open.length || ongoing.length || later.length ? null : (
         <p className="muted">{chosen ? `Nothing on ${chosen.name} yet.` : "Nothing yet. After an entry, “Anything you'd like to do with this?” keeps one here."}</p>
       )}
       <button type="button" className="todo-add" onClick={() => setSheet('add')}>
@@ -231,6 +232,13 @@ function Board({ steps: every, sorts, entries, lists, bought, today }: { steps: 
           <Suggestions bought={bought} sorts={sorts} steps={every} onList={onList} />
           <SortWithAi names={toSort([...bought, ...onList.map(grocery)], sorts)} />
         </>
+      ) : null}
+
+      {later.length ? (
+        <details className="finished-steps">
+          <summary>Someday ({later.length})</summary>
+          <ul className="todo-list">{later.map(row)}</ul>
+        </details>
       ) : null}
 
       {done.length ? (

@@ -4,7 +4,7 @@
 // again: nothing nags on a schedule, and nothing asks to be ticked daily (habits form from a steady cue; a missed
 // day doesn't undo them, Lally 2010).
 import type { IntentionKind, Step, StepKind, StepPriority, StepRepeat, StepStatus } from '../db/types'
-import { addDays, addMonths, shortDay, toDateKey } from '../lib/dates'
+import { addDays, addMonths, fromDateKey, shortDay, toDateKey } from '../lib/dates'
 import { intentionLabel } from './intentions'
 import { SHOPPING } from './todoLists'
 
@@ -118,7 +118,8 @@ export const STALE_DAYS = 28
 
 export function isStale(step: Step, now: number): boolean {
   // A grocery waits in its aisle however long (owner). One whose day is still to come is waiting for it, not forgotten.
-  if (step.list === SHOPPING) return false
+  // Nor one put aside for someday: that was chosen.
+  if (step.list === SHOPPING || step.someday) return false
   if (step.due && step.due >= toDateKey(new Date(now))) return false
   return step.status === 'active' && now - step.updatedAt > STALE_DAYS * 86_400_000
 }
@@ -156,10 +157,10 @@ export function splitToDos(text: string): string[] {
 
 /**
  * The one-offs still to do, in order: due today or earlier first (the oldest day first), then those with no day (the
- * newest first), then later days.
+ * newest first), then later days. Ones put aside for someday aren't in it.
  */
 export function openInOrder(steps: readonly Step[], today: string): Step[] {
-  const open = steps.filter((s) => s.status === 'active' && s.kind === 'once')
+  const open = steps.filter((s) => s.status === 'active' && s.kind === 'once' && !s.someday)
   const day = (s: Step) => (!s.due ? 1 : s.due <= today ? 0 : 2)
   return open.sort((a, b) => day(a) - day(b) || (a.due ?? '').localeCompare(b.due ?? '') || b.createdAt - a.createdAt)
 }
@@ -173,6 +174,12 @@ export function todayToDos(steps: readonly Step[], today: string, now: number): 
   return openInOrder(steps, today)
     .filter((s) => s.list !== SHOPPING && !(s.due && s.due > today) && !isStale(s, now))
     .sort((a, b) => rank(a) - rank(b))
+}
+
+/** "Weekend": the coming Saturday; once the weekend is here, the one after. */
+export function comingSaturday(today: string): string {
+  const weekday = fromDateKey(today).getDay()
+  return addDays(today, 6 - weekday || 7)
 }
 
 export function dayLabel(due: string, today: string): string {

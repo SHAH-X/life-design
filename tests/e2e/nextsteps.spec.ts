@@ -81,7 +81,7 @@ test('add one by hand, change it, merge two that say the same, and swipe to dele
   const sheet = page.getByRole('dialog', { name: 'To-do' })
   await add('Read before bed')
   await page.getByRole('button', { name: /^Read before bed/ }).click()
-  await sheet.getByLabel('When').fill('at 10pm')
+  await sheet.getByLabel('Moment').fill('at 10pm')
   await sheet.getByLabel('Repeats').selectOption('ongoing')
   await sheet.getByRole('button', { name: 'Save' }).click()
   const reading = page.getByRole('button', { name: /^At 10pm: Read before bed/ })

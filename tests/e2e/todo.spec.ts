@@ -1,4 +1,4 @@
-import { expect, type Page, test } from '@playwright/test'
+import { expect, type Locator, type Page, test } from '@playwright/test'
 import { toDateKey } from '../../src/lib/dates'
 import { captureBox, swipe } from './helpers'
 import { expectCleanLayout } from './layout'
@@ -20,9 +20,10 @@ const bar = (page: Page) => page.getByRole('dialog', { name: 'Add to your list' 
 const box = (page: Page) => bar(page).getByLabel('What needs doing?')
 const send = (page: Page) => bar(page).getByRole('button', { name: 'Add', exact: true })
 const done = (page: Page) => bar(page).getByRole('button', { name: 'Done', exact: true })
+const whenChip = (dialog: Locator, name: string) => dialog.getByRole('group', { name: 'When' }).getByRole('button', { name, exact: true })
 
 interface More {
-  day?: 'Today' | 'Tomorrow'
+  day?: 'Today' | 'Tomorrow' | 'Weekend' | 'Someday'
   priority?: 'High' | 'Medium' | 'Low'
   repeats?: 'Weekly' | 'Monthly'
 }
@@ -31,7 +32,7 @@ async function add(page: Page, lines: string, { day, priority, repeats }: More =
   await addRow(page).click()
   await expect(box(page)).toBeFocused()
   await box(page).fill(lines)
-  if (day) await bar(page).getByLabel('Day').selectOption(day.toLowerCase())
+  if (day) await whenChip(bar(page), day).click()
   if (priority) await bar(page).getByLabel('Priority').selectOption({ label: priority })
   if (repeats) await bar(page).getByLabel('Repeats').selectOption({ label: repeats })
   await send(page).click()
@@ -130,16 +131,19 @@ test('tap one to give it a day or take it off; swipe to delete, with Undo', asyn
   // It opens on its rows, with no "I did it" (the circle does that) and no keyboard over them.
   await expect(sheet.getByRole('button', { name: 'I did it' })).toHaveCount(0)
   await expect(sheet.getByRole('textbox', { name: 'What will you do?' })).not.toBeFocused()
-  await sheet.getByLabel('Day').selectOption('date')
+  await whenChip(sheet, 'Date…').click()
+  await expect(sheet.getByLabel('Date', { exact: true })).toBeFocused()
   await sheet.getByLabel('Date', { exact: true }).fill(TODAY)
   await expect(sheet.getByLabel('Date', { exact: true })).toHaveValue(TODAY)
   await expectCleanLayout(page, 'to-do sheet with a day')
   await sheet.getByRole('button', { name: 'Save' }).click()
   await expect(words).toContainText('Today')
 
-  // "Any day" takes it off.
+  // The chosen chip tapped again takes it off.
   await words.click()
-  await sheet.getByLabel('Day').selectOption('any')
+  await expect(whenChip(sheet, 'Today')).toHaveAttribute('aria-pressed', 'true')
+  await whenChip(sheet, 'Today').click()
+  await expect(whenChip(sheet, 'Today')).toHaveAttribute('aria-pressed', 'false')
   await sheet.getByRole('button', { name: 'Save' }).click()
   await expect(words).toHaveText('Renew the library card')
 
@@ -148,6 +152,47 @@ test('tap one to give it a day or take it off; swipe to delete, with Undo', asyn
   await expect(words).toHaveCount(0)
   await page.getByRole('button', { name: 'Undo' }).click()
   await expect(words).toBeVisible()
+})
+
+test('one tap gives a day; Someday puts it aside, off the list and Today, until it has one', async ({ page }) => {
+  await add(page, 'Fix the shelf', { day: 'Weekend' })
+  const shelf = page.getByRole('button', { name: /^Fix the shelf/ })
+  await expect(shelf).toContainText('Sat 17')
+  await add(page, 'Water the plants', { day: 'Today' })
+
+  await addRow(page).click()
+  await whenChip(bar(page), 'Weekend').click()
+  await whenChip(bar(page), 'Someday').click()
+  await box(page).fill('Learn to juggle')
+  await send(page).click()
+  await expect(bar(page).getByRole('status')).toHaveText('Added to Someday: Learn to juggle')
+  await page.waitForTimeout(350)
+  await done(page).click()
+  // Folded away under Someday, out of sight.
+  await expect(open(page).filter({ visible: true })).toHaveText(['Water the plants', 'Fix the shelf'])
+
+  // Put aside: not on Today either.
+  await page.goto('./#/today')
+  const card = page.getByRole('region', { name: 'To do' })
+  await expect(card.locator('.todo-text')).toHaveText(['Water the plants'])
+
+  await page.goto('./#/todo')
+  await page.getByText('Someday (1)').click()
+  const juggle = page.getByRole('button', { name: /^Learn to juggle/ })
+  await juggle.click()
+  const sheet = page.getByRole('dialog', { name: 'To-do' })
+  await expect(whenChip(sheet, 'Someday')).toHaveAttribute('aria-pressed', 'true')
+  await whenChip(sheet, 'Tomorrow').click()
+  await expectCleanLayout(page, 'to-do sheet with its days')
+  await sheet.getByRole('button', { name: 'Save' }).click()
+  await expect(page.getByText(/^Someday \(/)).toHaveCount(0)
+  await expect(juggle).toContainText('Tomorrow')
+
+  // What to buy has no day.
+  await page.getByRole('group', { name: 'Lists' }).getByRole('button', { name: 'Shopping', exact: true }).click()
+  await addRow(page).click()
+  await expect(box(page)).toBeFocused()
+  await expect(bar(page).getByRole('group', { name: 'When' })).toHaveCount(0)
 })
 
 test('Today shows up to three to-dos, most urgent first, to tick off or open there', async ({ page }) => {

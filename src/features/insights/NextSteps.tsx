@@ -15,8 +15,8 @@ const byRecent = (a: Step, b: Step) => b.updatedAt - a.updatedAt
 /** On Insights' first page: what you're working on, up to three, and the way to the whole list. */
 export function NextStepsCard({ steps }: { steps: readonly Step[] }) {
   const headingId = useId()
-  // What to buy stays on its own list: it would fill this card (v0.69).
-  const working = steps.filter((s) => s.status === 'active' && s.list !== SHOPPING).sort(byRecent)
+  // What to buy stays on its own list: it would fill this card (v0.69). Someday ones aren't being worked on.
+  const working = steps.filter((s) => s.status === 'active' && s.list !== SHOPPING && !s.someday).sort(byRecent)
   return (
     <section className="card week-card" aria-labelledby={headingId}>
       <h3 id={headingId}>To do</h3>

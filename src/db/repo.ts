@@ -190,7 +190,7 @@ export async function addToDos(
   due: string | undefined,
   database: LifeDesignDB = defaultDb,
   list?: string,
-  more: { priority?: StepPriority; repeat?: StepRepeat } = {},
+  more: { priority?: StepPriority; repeat?: StepRepeat; someday?: boolean } = {},
 ): Promise<void> {
   const now = Date.now()
   const steps: Step[] = splitToDos(text).map((line, i) => ({
@@ -205,7 +205,7 @@ export async function addToDos(
     createdAt: now - i,
     updatedAt: now,
     finishedAt: null,
-    ...(due ? { due } : {}),
+    ...(more.someday ? { someday: true as const } : due ? { due } : {}),
     ...(list ? { list } : {}),
     ...(more.priority ? { priority: more.priority } : {}),
     ...(more.repeat ? { repeat: more.repeat } : {}),
@@ -223,7 +223,7 @@ export async function linkStep(stepId: string, entryId: string, database: LifeDe
   )
 }
 
-export async function updateStep(id: string, patch: Partial<Pick<Step, 'text' | 'when' | 'kind' | 'due' | 'list' | 'priority' | 'repeat'>>, database: LifeDesignDB = defaultDb): Promise<void> {
+export async function updateStep(id: string, patch: Partial<Pick<Step, 'text' | 'when' | 'kind' | 'due' | 'list' | 'priority' | 'repeat' | 'someday'>>, database: LifeDesignDB = defaultDb): Promise<void> {
   // `due: undefined` (or `list`) takes the day away: Dexie removes a property set to undefined.
   await guardWrite(() => database.steps.update(id, { ...patch, updatedAt: Date.now() }))
 }
@@ -244,6 +244,8 @@ export async function setStepStatus(id: string, status: StepStatus, database: Li
         const today = toDateKey(new Date(now))
         const next: Step = { ...step, id: crypto.randomUUID(), status: 'active', entryIds: [], createdAt: now, updatedAt: now, finishedAt: null, due: nextDue(step.due, step.repeat, today) }
         delete next.next
+        // It has a day now.
+        delete next.someday
         await database.steps.put(next)
         delete changed.repeat
         changed.next = next.id
