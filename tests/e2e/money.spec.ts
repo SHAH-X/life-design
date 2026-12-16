@@ -1,6 +1,6 @@
 import { writeFile } from 'node:fs/promises'
 import { expect, type Page, test } from '@playwright/test'
-import { captureShareSheet, expectNoScores, sharedFile } from './helpers'
+import { captureShareSheet, expectNoScores, sharedFile, swipe } from './helpers'
 import { backupWith, freeWriting, restoreBackup } from './seed'
 import { makePdf, type Placed } from '../fixtures/pdf'
 import { activityLike, TRANSACTIONS_LIKE } from '../fixtures/trading212'
@@ -18,7 +18,9 @@ async function pdf(path: string, pages: Placed[][]) {
 }
 
 async function bringIn(page: Page, path: string) {
-  // With statements in, "Bring in a statement" is under Statements; with none, it's the whole page.
+  // With statements in, "Bring in a statement" is under Statements; with none, it's the whole page. Money's title row is there once it
+  // has loaded (with a receipt or a payment you noted but no statement, the page is the figure and Statements is a button too).
+  await expect(page.locator('.money-title')).toBeVisible()
   const statements = page.locator('.money-title').getByRole('button', { name: 'Statements', exact: true })
   // (It toggles, so only open it when it isn't.)
   if ((await statements.count()) && (await statements.getAttribute('aria-pressed')) !== 'true') await statements.click()
@@ -1889,3 +1891,196 @@ test('Bills and budgets: reachable with no statement in, and a month no statemen
   await expect(sheet).not.toContainText('All of these')
 })
 
+
+// "Add a payment" (v0.65.0): you name a payment when you make it, the month's figure is current, and when the statement comes in the
+// app finds the same payment, shows your name for it and counts it once.
+async function addPayment(page: Page, amount: string, name: string, more?: { day?: string; kind?: string; paidWith?: string }) {
+  await page.getByRole('button', { name: 'Add a payment' }).click()
+  const sheet = page.getByRole('dialog', { name: 'Add a payment' })
+  await sheet.getByLabel('How much').fill(amount)
+  await sheet.getByLabel('What was it?').fill(name)
+  if (more) {
+    await sheet.getByRole('button', { name: /^More/ }).click()
+    if (more.day) await sheet.getByLabel('Day').fill(more.day)
+    if (more.kind) await sheet.getByLabel('Category').selectOption(more.kind)
+    if (more.paidWith) await sheet.getByLabel('Paid with').selectOption(more.paidWith)
+  }
+  await sheet.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(sheet).toHaveCount(0)
+}
+
+test('a payment you name counts at once, and when its statement comes in it is that payment under your name, counted once', async ({ page }, testInfo) => {
+  await page.clock.setFixedTime(new Date(2026, 8, 11, 12, 0))
+  await page.goto('./#/money')
+  // With no statement in at all: only the amount and what it was are asked.
+  await page.getByRole('button', { name: 'Add a payment' }).click()
+  const sheet = page.getByRole('dialog', { name: 'Add a payment' })
+  await expect(sheet.getByLabel('How much')).toBeFocused()
+  await expect(sheet.getByLabel('Day')).toHaveCount(0)
+  await sheet.getByRole('button', { name: 'Close' }).click()
+  await addPayment(page, '10.99', 'Video subscription')
+  await expect(page.locator('.acc-hero')).toContainText('£10.99 out')
+  await expect(page.locator('.acc-hero')).toContainText('£0.00 on statements · £10.99 not on a statement yet')
+  await expect(page.locator('.acc-hero')).not.toContainText('No statement yet')
+  const waiting = page.getByRole('region', { name: 'Not on a statement yet' })
+  await expect(waiting.getByRole('button', { name: /Video subscription/ })).toBeVisible()
+  // It is a payment like any other: Spending lists it and the chart's month has it.
+  await part(page, 'Spending').click()
+  await openFold(page, 'Money out')
+  await expect(page.locator('#acc-money-out').getByRole('button', { name: /Video subscription/ })).toHaveCount(1)
+  await part(page, 'Overview').click()
+
+  // The statement comes in with that payment on it, a day later.
+  const done = await bringIn(page, await pdf(testInfo.outputPath('lloyds.pdf'), LLOYDS_LIKE))
+  await expect(done.getByRole('status')).toHaveText('1 of your 1 noted payment found')
+  await done.getByRole('button', { name: 'Done', exact: true }).click()
+  await part(page, 'Overview').click()
+  // The month is the statement's £45.00 and £10.99, not £10.99 more: the payment is counted once.
+  await expect(page.locator('.acc-hero')).toContainText('£55.99 out')
+  await expect(page.locator('.acc-hero')).not.toContainText('not on a statement yet')
+  await expect(page.getByRole('region', { name: 'Not on a statement yet' })).toHaveCount(0)
+  await part(page, 'Spending').click()
+  await openFold(page, 'Money out')
+  // Under your name, once: one row for it, which says the bank's name for it underneath.
+  await expect(page.getByRole('button', { name: /Video subscription/ })).toHaveCount(1)
+  await expect(page.getByRole('button', { name: /Example Streaming/ })).toHaveCount(1)
+  // The statement's line is as it was printed: its sheet says whom it was paid to, and the note is still there to change.
+  await page.getByRole('button', { name: /Video subscription/ }).click()
+  const payment = page.getByRole('dialog', { name: 'Video subscription' })
+  await expect(payment).toContainText('Paid to: Example Streaming')
+  await payment.getByRole('button', { name: 'Close' }).click()
+})
+
+test('two payments that could be the one you noted: it asks which, counts nothing twice, and remembers "None of these"', async ({ page }, testInfo) => {
+  const now = new Date(2026, 9, 6, 12, 0)
+  await page.clock.setFixedTime(now)
+  const line = (id: string, date: string, description: string) => ({ id, account: 'Example Current', date, amount: -900, description, type: 'DEB', balance: null, adds: true, createdAt: 1, updatedAt: 1 })
+  const statements = [{ id: 'example:2026-10-01:2026-10-31', account: 'Example Current', from: '2026-10-01', to: '2026-10-31', lines: 2, createdAt: 1, updatedAt: 1 }]
+  await restoreBackup(page, testInfo.outputPath('two-equal.json'), backupWith({ bankLines: [line('p1', '2026-10-05', 'EXAMPLE PARKING'), line('p2', '2026-10-07', 'EXAMPLE CAR PARK')], statements }, now))
+  await page.goto('./#/money')
+  await expect(page.locator('.acc-hero')).toContainText('£18.00 out')
+  await addPayment(page, '9', 'Parking at work')
+  // Counted nowhere extra: its purchase is already among the two.
+  await expect(page.locator('.acc-hero')).toContainText('£18.00 out')
+  await expect(page.locator('.acc-hero')).not.toContainText('not on a statement yet')
+  const asking = page.getByRole('region', { name: 'Which was it?' })
+  await asking.getByRole('button', { name: /Parking at work/ }).click()
+  const sheet = page.getByRole('dialog', { name: 'Change this payment' })
+  await expect(sheet.getByText('Which was it?')).toBeVisible()
+  await sheet.getByRole('button', { name: /Example Car Park/ }).click()
+  await sheet.getByRole('button', { name: 'Close' }).click()
+  await expect(asking).toHaveCount(0)
+  await expect(page.locator('.acc-hero')).toContainText('£18.00 out')
+  await part(page, 'Spending').click()
+  await openFold(page, 'Money out')
+  await expect(page.getByRole('button', { name: /Parking at work/ })).toHaveCount(1)
+  await expect(page.getByRole('button', { name: /Example Parking/ })).toHaveCount(1)
+  await part(page, 'Overview').click()
+})
+
+test('"None of these" is remembered: with the statements covering its days, the payment is not found and out of the figure', async ({ page }, testInfo) => {
+  const now = new Date(2026, 9, 6, 12, 0)
+  await page.clock.setFixedTime(now)
+  const line = (id: string, date: string, description: string) => ({ id, account: 'Example Current', date, amount: -900, description, type: 'DEB', balance: null, adds: true, createdAt: 1, updatedAt: 1 })
+  const statements = [{ id: 'example:2026-10-01:2026-10-31', account: 'Example Current', from: '2026-10-01', to: '2026-10-31', lines: 2, createdAt: 1, updatedAt: 1 }]
+  await restoreBackup(page, testInfo.outputPath('none-of-these.json'), backupWith({ bankLines: [line('p1', '2026-10-05', 'EXAMPLE PARKING'), line('p2', '2026-10-07', 'EXAMPLE CAR PARK')], statements }, now))
+  await page.goto('./#/money')
+  await addPayment(page, '9', 'Another parking')
+  await page.getByRole('region', { name: 'Which was it?' }).getByRole('button', { name: /Another parking/ }).click()
+  const sheet = page.getByRole('dialog', { name: 'Change this payment' })
+  await sheet.getByRole('button', { name: 'None of these' }).click()
+  await sheet.getByRole('button', { name: 'Close' }).click()
+  await page.reload()
+  await expect(page.getByRole('region', { name: 'Which was it?' })).toHaveCount(0)
+  // The statements cover the days it could be on and have no other such payment: not found, and left out of the figure.
+  await expect(page.getByRole('region', { name: 'Not found' }).getByRole('button', { name: /Another parking/ })).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Not found' })).toContainText('Left out of your totals')
+  await expect(page.locator('.acc-hero')).toContainText('£18.00 out')
+})
+
+test('a payment you noted works with no statement: cash always counts, a deleted one comes back with Undo, and nothing is "No statement yet"', async ({ page }, testInfo) => {
+  const now = new Date(2026, 10, 23, 12, 0)
+  await page.clock.setFixedTime(now)
+  await restoreBackup(page, testInfo.outputPath('no-statements-noted.json'), backupWith({ entries: [freeWriting('w1', 'A day', 1, now)] }, now))
+  await page.goto('./#/money')
+  await addPayment(page, '6.50', 'Market stall', { paidWith: 'cash' })
+  await addPayment(page, '120', 'Council tax')
+  await expect(page.locator('.acc-hero')).toContainText('£126.50 out')
+  await expect(page.locator('.acc-hero')).not.toContainText('No statement yet')
+  await expect(page.getByRole('group', { name: 'Money sections' }).getByRole('button', { name: 'Spending', exact: true })).toBeVisible()
+  // One tap to the month before is there too: the arrows are in the title row.
+  await expect(page.locator('.acc-stepper')).toBeVisible()
+  const list = page.getByRole('region', { name: 'Not on a statement yet' })
+  await expect(list.getByRole('button', { name: /Market stall/ })).toContainText('cash')
+  // Delete is in the payment's own sheet (and a swipe), and Undo puts it back as it was.
+  await list.getByRole('button', { name: /Council tax/ }).click()
+  await page.getByRole('dialog', { name: 'Change this payment' }).getByRole('button', { name: 'Delete this payment' }).click()
+  await expect(page.locator('.acc-hero')).toContainText('£6.50 out')
+  await page.getByRole('status').getByRole('button', { name: 'Undo' }).click()
+  await expect(page.locator('.acc-hero')).toContainText('£126.50 out')
+  // Bringing in a statement is still one tap away (Statements).
+  await part(page, 'Statements').click()
+  await expect(page.getByRole('button', { name: 'Bring in a statement' })).toBeVisible()
+})
+
+test('a payment you noted is listed through the same row as every payment and opens its own sheet, from every list', async ({ page }) => {
+  await page.clock.setFixedTime(new Date(2026, 10, 23, 12, 0))
+  await page.goto('./#/money')
+  await addPayment(page, '3.33', 'Raffle ticket', { kind: 'Giving' })
+  await page.getByRole('region', { name: 'Not on a statement yet' }).getByRole('button', { name: /Raffle ticket/ }).click()
+  let sheet = page.getByRole('dialog', { name: 'Change this payment' })
+  await expect(sheet.getByLabel('How much')).toHaveValue('3.33')
+  await sheet.getByRole('button', { name: 'Close' }).click()
+  await part(page, 'Spending').click()
+  await openFold(page, 'Money out')
+  await page.locator('#acc-money-out').getByRole('button', { name: /Raffle ticket/ }).click()
+  sheet = page.getByRole('dialog', { name: 'Change this payment' })
+  await expect(sheet.getByLabel('What was it?')).toHaveValue('Raffle ticket')
+  await sheet.getByRole('button', { name: 'Close' }).click()
+  // Search finds it too, and it opens the same sheet.
+  await page.getByRole('searchbox', { name: 'Search every payment' }).fill('raffle')
+  await page.getByRole('region', { name: '2026' }).getByRole('button', { name: /Raffle ticket/ }).click()
+  await expect(page.getByRole('dialog', { name: 'Change this payment' })).toBeVisible()
+})
+
+test('a statement line found for a payment you noted opens the note, and "That isn’t it" gives the line its bank name back', async ({ page }, testInfo) => {
+  await page.clock.setFixedTime(new Date(2026, 8, 11, 12, 0))
+  await page.goto('./#/money')
+  await addPayment(page, '10.99', 'Video subscription', { kind: 'Giving' })
+  const done = await bringIn(page, await pdf(testInfo.outputPath('lloyds.pdf'), LLOYDS_LIKE))
+  await done.getByRole('button', { name: 'Done', exact: true }).click()
+  await part(page, 'Spending').click()
+  await openFold(page, 'Money out')
+  const out = page.locator('#acc-money-out')
+  await out.getByRole('button', { name: /Video subscription/ }).click()
+  const payment = page.getByRole('dialog', { name: 'Video subscription' })
+  // Its other actions are still there.
+  await expect(payment.getByRole('button', { name: 'Rename transaction' })).toBeVisible()
+  await payment.getByRole('button', { name: 'From a payment you noted' }).click()
+  const note = page.getByRole('dialog', { name: 'Change this payment' })
+  await expect(note).toContainText('On your statement')
+  await note.getByRole('button', { name: 'That isn’t it' }).click()
+  await note.getByRole('button', { name: 'Close' }).click()
+  // The line is the bank's again, in its own kind; the note is no longer it, and no longer in the figure.
+  await expect(out.getByRole('button', { name: /Video subscription/ })).toHaveCount(0)
+  await expect(out.getByRole('button', { name: /Example Streaming/ })).toHaveCount(1)
+  await expect(page.locator('.acc-hero')).toContainText('£55.99 out')
+})
+
+test('swipe left on a payment you noted to Delete it, and Undo brings it back', async ({ page }) => {
+  await page.clock.setFixedTime(new Date(2026, 10, 23, 12, 0))
+  await page.goto('./#/money')
+  await addPayment(page, '120', 'Council tax')
+  await addPayment(page, '6.50', 'Market stall')
+  const list = page.getByRole('region', { name: 'Not on a statement yet' })
+  await swipe(page, list.getByRole('button', { name: /Council tax/ }), -150)
+  // A swipe isn't a tap: the payment didn't open.
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Delete Council tax' }).click()
+  await expect(list.getByRole('button', { name: /Council tax/ })).toHaveCount(0)
+  await expect(page.locator('.acc-hero')).toContainText('£6.50 out')
+  await expect(page.getByRole('status').filter({ hasText: 'Payment deleted' })).toBeVisible()
+  await page.getByRole('button', { name: 'Undo' }).click()
+  await expect(list.getByRole('button', { name: /Council tax/ })).toBeVisible()
+  await expect(page.locator('.acc-hero')).toContainText('£126.50 out')
+})

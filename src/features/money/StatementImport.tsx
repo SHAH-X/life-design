@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { type InvestBrought, bringInInvesting, nameInvestmentAccounts } from '../../db/invest'
 import { type BroughtIn, bringInStatement } from '../../db/statements'
+import { findable, foundWords, type NotedResult } from '../../domain/noted'
 import { readStatement, type StatementProblem } from '../../domain/statements'
 import { notMatchingWords } from '../../domain/trading212'
 import { formatRecentPeriod } from '../../lib/dates'
@@ -67,8 +68,10 @@ function told(b: BroughtIn): string {
     .join(' · ')
 }
 
-export function StatementImport({ onClose }: { onClose: () => void }) {
+export function StatementImport({ noted, onClose }: { noted: NotedResult; onClose: () => void }) {
   const names = useAccountNames()
+  // The payments you noted that a statement could show, as they stood when this opened: how many of them it found is said at the end.
+  const [before] = useState(() => findable(noted))
   const [state, setState] = useState<State>({ kind: 'choose' })
   const choose = async (files: readonly File[]) => {
     if (!files.length) return
@@ -135,6 +138,11 @@ export function StatementImport({ onClose }: { onClose: () => void }) {
                   ],
             )}
           </ul>
+          {foundWords(before, noted) ? (
+            <p role="status" className="top-gap">
+              {foundWords(before, noted)}
+            </p>
+          ) : null}
           <button type="button" className="primary wide top-gap" onClick={onClose}>
             Done
           </button>

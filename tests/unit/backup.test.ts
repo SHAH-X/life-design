@@ -4,7 +4,7 @@ import { applyImport, BACKUP_SCHEMA_VERSION, createBackup, detectFile, planImpor
 import { lockText, unlockText } from '../../src/db/crypto'
 import { type LifeDesignDB, openDb } from '../../src/db/db'
 import { newReview } from '../../src/db/repo'
-import { isAiReview, isAuditEntry, isBankLine, isEntry, isInvestLine, isInvestSummary, isQuestion } from '../../src/db/validate'
+import { isAiReview, isAuditEntry, isBankLine, isEntry, isInvestLine, isInvestSummary, isNoted, isQuestion } from '../../src/db/validate'
 import { emptyPlan } from '../../src/domain/lifeDesign'
 import { ITEM_KINDS } from '../../src/domain/receipts'
 import { PROVIDERS } from '../../src/lib/ai'
@@ -57,6 +57,7 @@ const emptyRaw = (): RawData => ({
   bills: [],
   budgets: [],
   documents: [],
+  noted: [],
   documentFiles: [],
 })
 
@@ -563,9 +564,9 @@ describe('backup and restore', () => {
 
   it('moves to a new backup format with each new item kind: an older version would skip an entry with one, its writing too', () => {
     // v0.19.2 added Clothes and shoes and format 10; v0.20.37 added Baby and toddler and format 12 (v0.23's maps of
-    // your ideas took 13, v0.36.0's Trading 212 lines 14 and v0.53.0's receipt approval 15 v0.54.0's audit log 16 and v0.55.0's products 17 and v0.56.0's bills and budgets 18 and v0.57.0's documents 19). A new kind: raise the format,
+    // your ideas took 13, v0.36.0's Trading 212 lines 14 and v0.53.0's receipt approval 15 v0.54.0's audit log 16 and v0.55.0's products 17 and v0.56.0's bills and budgets 18 and v0.57.0's documents 19 and v0.65.0's payments you noted 20). A new kind: raise the format,
     // then both numbers here.
-    expect({ format: BACKUP_SCHEMA_VERSION, kinds: ITEM_KINDS.length }).toEqual({ format: 19, kinds: 14 })
+    expect({ format: BACKUP_SCHEMA_VERSION, kinds: ITEM_KINDS.length }).toEqual({ format: 20, kinds: 14 })
   })
 
   it('recognises locked backups, v1 files and everything else', async () => {
@@ -618,5 +619,30 @@ describe('backup and restore', () => {
     expect(withPhoto({ extra: [{ name: 'Milk', price: 1.2, quantity: 1 }] })).toBe(false)
     expect(withPhoto({ items: [{ key: 'Tea#1', price: 'cheap' }] })).toBe(false)
     expect(withPhoto({ items: [{ key: 'Tea#1', removed: false }] })).toBe(false)
+  })
+  it('backs up and restores the payments you noted, refuses a damaged one, and still restores a format 19 file with none (v0.65.0)', async () => {
+    const noted = { id: 'n1', date: '2026-10-05', amount: 450, name: 'Coffee', kind: 'Eating out', account: 'Example ···1234', forWho: 'Sam', matched: 'l1', notThese: ['l2'], sameAs: null, notSame: ['r9'], createdAt: 5, updatedAt: 6 }
+    await phone.noted.put(noted)
+    const backup = await createBackup(phone)
+    expect(backup.schemaVersion).toBe(20)
+    expect(backup.data.noted).toEqual([noted])
+    const detected = detectFile(JSON.stringify(backup))
+    if (detected.format !== 'backup') throw new Error('expected a backup')
+    await applyImport(detected.raw, newPhone)
+    expect(await newPhone.noted.toArray()).toEqual([noted])
+    expect(isNoted({ ...noted, amount: -450 })).toBe(false)
+    expect(isNoted({ ...noted, amount: 4.5 })).toBe(false)
+    expect(isNoted({ ...noted, name: '' })).toBe(false)
+    expect(isNoted({ ...noted, date: 'yesterday' })).toBe(false)
+    expect(isNoted({ ...noted, notThese: [3] })).toBe(false)
+    expect(isNoted({ ...noted, account: null, matched: null })).toBe(true)
+    const old = JSON.parse(JSON.stringify(backup)) as { schemaVersion: number; data: Record<string, unknown> }
+    old.schemaVersion = 19
+    delete old.data.noted
+    const older = detectFile(JSON.stringify(old))
+    if (older.format !== 'backup') throw new Error('expected a format 19 backup')
+    const empty = openDb(`old-${crypto.randomUUID()}`)
+    expect((await applyImport(older.raw, empty)).tables.noted).toMatchObject({ added: 0 })
+    await empty.delete()
   })
 })

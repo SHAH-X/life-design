@@ -135,9 +135,11 @@ export function PaymentSheet(props: {
   onOwn?: (() => Promise<void>) | null
   onReceipt: (() => void) | null
   onUnlinkReceipt: (() => Promise<void>) | null
+  /** For a line a payment you noted was found as: opens that note. */
+  onNote?: (() => void) | null
   onClose: () => void
 }) {
-  const { line, way, receiptSummary, kind, onKind, onRename, onWho, onOwn, onReceipt, onUnlinkReceipt, onClose } = props
+  const { line, way, receiptSummary, kind, onKind, onRename, onWho, onOwn, onReceipt, onUnlinkReceipt, onNote, onClose } = props
   const isRenamed = Boolean(line.payee.original && line.payee.original !== line.payee.name)
   return (
     <Dialog title={nameOf(line)} onClose={onClose}>
@@ -175,6 +177,11 @@ export function PaymentSheet(props: {
           </button>
         ) : null}
       </div>
+      {onNote ? (
+        <button type="button" className="wide top-gap" onClick={onNote}>
+          From a payment you noted
+        </button>
+      ) : null}
       {onReceipt ? (
         <button type="button" className="wide top-gap" onClick={onReceipt}>
           Open its receipt

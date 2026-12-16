@@ -595,6 +595,33 @@ export interface Bill {
   updatedAt: number
 }
 
+/** A payment you named when you made it (v0.65.0): yours, so in a backup. It counts in the month until its statement comes in, then it
+ *  is that statement's line and counts once (src/domain/noted.ts). Nothing here is ever written to a statement's lines. */
+export interface Noted {
+  id: string
+  /** The day you made it (YYYY-MM-DD). */
+  date: string
+  /** In pence, above nothing. */
+  amount: number
+  name: string
+  /** A kind from PAYMENT_KINDS, or '' for none. */
+  kind: string
+  /** The account it left, as its statement names it; 'cash'; or null when you did not say. */
+  account: string | null
+  /** Who it was for; '' is nobody in particular. */
+  forWho: string
+  /** The line on a statement you chose as this payment, when more than one could be. */
+  matched: string | null
+  /** The lines you said are not it (so they are not asked about again). */
+  notThese: string[]
+  /** A receipt you said is the same purchase. */
+  sameAs: string | null
+  /** Receipts you said are not. */
+  notSame: string[]
+  createdAt: number
+  updatedAt: number
+}
+
 /** What you set aside each month for one kind of spending (step 4): `id` is the kind, so there is one for each. */
 export interface Budget {
   id: string
@@ -671,6 +698,7 @@ export interface BackupData {
   products: Product[]
   bills: Bill[]
   budgets: Budget[]
+  noted: Noted[]
   documents: DocumentRecord[]
   documentFiles: DocumentFile[]
 }
@@ -701,6 +729,7 @@ export const TABLE_NAMES: readonly TableName[] = [
   'products',
   'bills',
   'budgets',
+  'noted',
   'documents',
   'documentFiles',
 ]
@@ -729,6 +758,7 @@ export const TABLE_LABELS: Record<TableName, string> = {
   products: 'Products you listed or joined',
   bills: 'Bills and subscriptions',
   budgets: 'Monthly budgets',
+  noted: 'Payments you noted',
   documents: 'Documents',
   documentFiles: 'Document files',
 }

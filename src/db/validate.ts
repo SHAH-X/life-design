@@ -7,6 +7,7 @@ import {
   type AiReview,
   type Answer,
   type Bill,
+  type Noted,
   type Budget,
   type AuditEntry,
   BALANCE_AREAS,
@@ -154,6 +155,28 @@ export function isBill(x: unknown): x is Bill {
     isStr(x.method) &&
     isStr(x.notes) &&
     (x.payee === null || isNonEmptyStr(x.payee)) &&
+    isNum(x.createdAt) &&
+    isNum(x.updatedAt)
+  )
+}
+
+/** A payment you noted (v0.65.0). */
+export function isNoted(x: unknown): x is Noted {
+  const ids = (list: unknown): boolean => Array.isArray(list) && list.every(isNonEmptyStr)
+  return (
+    isObj(x) &&
+    isNonEmptyStr(x.id) &&
+    isDateKey(x.date) &&
+    Number.isInteger(x.amount) &&
+    (x.amount as number) > 0 &&
+    isNonEmptyStr(x.name) &&
+    isStr(x.kind) &&
+    (x.account === null || isNonEmptyStr(x.account)) &&
+    isStr(x.forWho) &&
+    (x.matched === null || isNonEmptyStr(x.matched)) &&
+    ids(x.notThese) &&
+    (x.sameAs === null || isNonEmptyStr(x.sameAs)) &&
+    ids(x.notSame) &&
     isNum(x.createdAt) &&
     isNum(x.updatedAt)
   )
@@ -517,6 +540,7 @@ export const VALIDATORS: { [K in TableName]: (x: unknown) => x is BackupData[K][
   products: isProduct,
   bills: isBill,
   budgets: isBudget,
+  noted: isNoted,
   documents: isDocumentRecord,
   documentFiles: isDocumentFile,
 }

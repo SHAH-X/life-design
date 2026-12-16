@@ -51,6 +51,12 @@ export interface MoneyLine extends BankLine {
   label?: string
   /** Who or what it was for (v0.20.38, `withFor`); none is nobody in particular. */
   forWho?: string
+  /** What it was for, said by a payment you noted that this line is (v0.65.0): for this line alone, over its payee's. */
+  kind?: string
+  /** Set on a line that is not on any statement: a payment you noted, or a receipt, standing in for it until its statement comes
+   *  in (src/domain/noted.ts). Counted in money out, the kinds, who it was for, the chart and the year, and left out of everything
+   *  that is about the statements: what rose, regular payments, balances, averages. Its id can never be a statement line's. */
+  waiting?: { by: 'note' | 'receipt'; id: string }
 }
 
 /** The rest of the money out, under "Who it was for". */
@@ -303,6 +309,7 @@ const GUESSES: [PaymentKind, RegExp][] = [
 /** What a payment was for: the kind you chose for its payee, else a guess (a supermarket chain is groceries), else
  *  null. */
 export function kindOf(line: MoneyLine, chosen: Readonly<Record<string, string>>): string | null {
+  if (line.kind) return line.kind
   const yours = savedFor(chosen, line.payee)
   if (yours) return yours
   const guess = GUESSES.find(([, words]) => words.test(line.description))?.[0]
@@ -419,6 +426,8 @@ export interface MoneyMonth {
   kinds: Ranked<KindGroup>
   /** Money out by who it was for (v0.20.38); null until something is filed. */
   forWho: ForGroups | null
+  /** What is in `out` that is on no statement yet (a payment you noted, a receipt): said apart under the figure. */
+  waiting: { out: number; lines: MoneyLine[] }
   /** Money moved between your own accounts, left out, by why. */
   moved: { why: Moving; lines: MoneyLine[] }[]
   toCheck: {
@@ -476,11 +485,16 @@ export function moneyMonth(
   statements: readonly StatementRecord[],
   closed: ReadonlySet<string> = new Set(),
   kinds: Readonly<Record<string, string>> = {},
+  /** What is on no statement yet and still counts (v0.65.0): in money out, the kinds, who it was for and the payees; never in what
+   *  rose, last month's comparison or what is read from the statements. */
+  extra: readonly MoneyLine[] = [],
 ): MoneyMonth {
   const current = today.slice(0, 7) === month
   const lastMonth = shiftMonth(month, -1)
   const inMonth = counted(lines, month)
-  const outLines = inMonth.filter((l) => l.amount < 0 || l.refund)
+  const bankOut = inMonth.filter((l) => l.amount < 0 || l.refund)
+  const waiting = extra.filter((l) => l.date.startsWith(month))
+  const outLines = [...bankOut, ...waiting]
   const inLines = inMonth.filter((l) => l.amount > 0 && !l.refund)
   const earlier = counted(lines, lastMonth).filter((l) => l.amount < 0 || l.refund)
   const until = addMonths(today, -1)
@@ -488,7 +502,7 @@ export function moneyMonth(
 
   const hadLastMonth = lines.some((l) => l.date.slice(0, 7) === lastMonth)
   const rises = hadLastMonth
-    ? groupBy([...outLines, ...beforeLines], (l) => l.payee.key).flatMap((same): Rise[] => {
+    ? groupBy([...bankOut, ...beforeLines], (l) => l.payee.key).flatMap((same): Rise[] => {
         const now = sumOut(same.filter((l) => l.date.slice(0, 7) === month))
         const before = sumOut(same.filter((l) => l.date.slice(0, 7) === lastMonth))
         return before > 0 && now - before >= MIN_RISE ? [{ payee: same[0]!.payee, now, before, lines: same }] : []
@@ -528,15 +542,16 @@ export function moneyMonth(
     payees: { out: groups(outLines, -1), in: groups(inLines, 1) },
     kinds: kindGroups(outLines, kinds),
     forWho: forGroups(outLines),
+    waiting: { out: sumOut(waiting), lines: waiting },
     moved,
     toCheck: { lines: lines.filter((l) => !l.adds).sort((a, b) => b.date.localeCompare(a.date)), accounts },
   }
 }
 
 /** The `count` months up to `last`, oldest first: money out and how many payments, money moved left out. */
-export function moneyMonthTotals(lines: readonly MoneyLine[], last: string, count: number): { month: string; out: number; lines: number }[] {
+export function moneyMonthTotals(lines: readonly MoneyLine[], last: string, count: number, extra: readonly MoneyLine[] = []): { month: string; out: number; lines: number }[] {
   return Array.from({ length: count }, (_, i) => shiftMonth(last, i - count + 1)).map((month) => {
-    const out = counted(lines, month).filter((l) => l.amount < 0 || l.refund)
+    const out = [...counted(lines, month).filter((l) => l.amount < 0 || l.refund), ...extra.filter((l) => l.date.startsWith(month))]
     return { month, out: sumOut(out), lines: out.filter((l) => l.amount < 0).length }
   })
 }
@@ -563,6 +578,8 @@ export interface MoneyYear {
   kinds: Ranked<KindGroup>
   /** Money out by who it was for; null until something is filed. */
   forWho: ForGroups | null
+  /** What is in `out` that is on no statement yet. */
+  waiting: { out: number; lines: MoneyLine[] }
   /** Payees paid regularly at some point, even if since stopped, with what was paid in the year; most first. */
   regular: RegularPaid[]
   /** Days with no statement inside the year (up to today), by account: left out of every figure. */
@@ -577,11 +594,14 @@ export function moneyYear(
   statements: readonly StatementRecord[],
   closed: ReadonlySet<string> = new Set(),
   kinds: Readonly<Record<string, string>> = {},
+  /** What is on no statement yet and still counts (v0.65.0), as for `moneyMonth`. */
+  extra: readonly MoneyLine[] = [],
 ): MoneyYear {
   const inYear = counted(lines, year)
-  const outLines = inYear.filter((l) => l.amount < 0 || l.refund)
+  const waiting = extra.filter((l) => l.date.startsWith(year))
+  const outLines = [...inYear.filter((l) => l.amount < 0 || l.refund), ...waiting]
   const inLines = inYear.filter((l) => l.amount > 0 && !l.refund)
-  const months = [...new Set(inYear.map((l) => l.date.slice(0, 7)))].sort()
+  const months = [...new Set([...inYear, ...waiting].map((l) => l.date.slice(0, 7)))].sort()
 
   const regular = regularRuns(lines, `${year}-12`)
     .flatMap(({ every, run }): RegularPaid[] => {
@@ -609,6 +629,7 @@ export function moneyYear(
     payees: { out: groups(outLines, -1) },
     kinds: kindGroups(outLines, kinds),
     forWho: forGroups(outLines),
+    waiting: { out: sumOut(waiting), lines: waiting },
     regular,
     gaps,
   }

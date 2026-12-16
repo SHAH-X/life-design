@@ -1,6 +1,6 @@
 # Feature audit: household intelligence
 
-Audited 2026-11-23 at v0.52.4, from the code (not the screens); statuses brought up to v0.58.0. Status: EXISTING · PARTIAL · MISSING · NEEDS IMPROVEMENT.
+Audited 2026-11-23 at v0.52.4, from the code (not the screens); statuses brought up to v0.65.0. Status: EXISTING · PARTIAL · MISSING · NEEDS IMPROVEMENT.
 What the app is and why: [DECISIONS.md](../DECISIONS.md). What is planned: [IMPLEMENTATION_ROADMAP.md](IMPLEMENTATION_ROADMAP.md).
 This file is rewritten when a row changes status; history is in git.
 
@@ -10,14 +10,14 @@ The app is a phone-only journal with a Money tab. No server, account, cloud sync
 ## A. Household finance
 | Capability | Status | Where / note |
 |---|---|---|
-| Income and expenses | PARTIAL | From bank PDFs only (`bankLines`); no manual entry, no cash |
+| Income and expenses | PARTIAL (v0.65.0) | Bank PDFs (`bankLines`), and payments you name when you make them, cash included (`noted`, Money → Add a payment): counted until the statement comes, then once, on the statement's line (`src/domain/noted.ts`); money in is bank PDFs only |
 | Categories | EXISTING | `PAYMENT_KINDS`, a kind per payee and per payment (`kindOf`) |
 | Monthly, quarterly and annual reports | EXISTING | `moneyMonth`, `moneyYear`; quarters on the year page (v0.56.0), from complete months only |
 | Budgets, budget vs actual | EXISTING (v0.56.0) | `budgets`: an amount a month per kind, against the viewed month's spending, left or over |
 | Search and filter | EXISTING | `searchPayments`, every month |
 | CSV bank import | MISSING | Statement import takes PDF only |
 | Duplicate detection | PARTIAL | A statement again adds nothing (id = account + days); overlapping statements not verified line by line |
-| Manual correction | PARTIAL | Name, kind, who-for, "my own transfer"; amount and date are the bank's |
+| Manual correction | PARTIAL | Name, kind, who-for, "my own transfer"; amount and date are the bank's; a payment you noted is yours to change in every field |
 | Transfers not double-counted | EXISTING | `Moving`, own payees, Flex, pots |
 
 ## B. Receipts

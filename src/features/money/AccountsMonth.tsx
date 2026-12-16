@@ -35,6 +35,7 @@ import {
   titleCaseShouted,
   upcoming,
 } from '../../domain/money'
+import { waitingWords } from '../../domain/noted'
 import { money, paid, shiftMonth } from '../../domain/shopping'
 import { doesntMatchWords } from '../../domain/trading212'
 import { dayMonth, monthName, monthYear, shortDayMonth } from '../../lib/dates'
@@ -151,8 +152,12 @@ export function AccountsMonth(props: {
   /** What's typed in Spending's search box: kept by Money, so it stays when you step to another month. */
   query: string
   onQuery: (query: string) => void
+  /** What is on no statement yet and still counts (payments you noted, receipts): in the figure, the chart, the year and the kinds. */
+  waiting: readonly MoneyLine[]
+  /** The lists of payments you noted, under the figure. */
+  notes?: ReactNode
 }) {
-  const { lines, its, month, today, statements, closed, section, onSection, query, onQuery } = props
+  const { lines, its, month, today, statements, closed, section, onSection, query, onQuery, waiting, notes } = props
   const { kinds } = useMoney()
   const [jump, setJump] = useState<string | null>(null)
   const changes = regularChanges(lines, month, today, statements, closed)
@@ -161,12 +166,12 @@ export function AccountsMonth(props: {
   const regular = regularPayments(lines, month, today).filter((r) => !stopped.has(r.payee.key))
   const split = committedOf(its.outLines, regular)
   const result = resultWords(its.in, its.out)
-  const yearOut = moneyYear(lines, month.slice(0, 4), today, statements, closed, kinds).out
+  const yearOut = moneyYear(lines, month.slice(0, 4), today, statements, closed, kinds, waiting).out
   const thisMonth = today.slice(0, 7)
   const current = month === thisMonth
   const stale = its.toCheck.accounts.length
   // A month with nothing in it that no statement reaches isn't a month of nothing spent: it says so (audit 2026-11-20).
-  const unknown = !lines.some((l) => l.date.slice(0, 7) === month) && !statements.some((s) => s.from <= `${month}-31` && s.to >= `${month}-01`)
+  const unknown = !lines.some((l) => l.date.slice(0, 7) === month) && !its.waiting.lines.length && !statements.some((s) => s.from <= `${month}-31` && s.to >= `${month}-01`)
 
   // A figure at the top that opens the list it counts: switch to Spending, then bring that list into view.
   useEffect(() => {
@@ -202,7 +207,9 @@ export function AccountsMonth(props: {
                 {pounds(its.out)} <span>out</span>
               </strong>
             </p>
-            <p className="acc-caption">From your accounts</p>
+            <p className="acc-caption">
+              {its.waiting.out > 0 ? `${pounds(its.out - its.waiting.out)} on statements · ${pounds(its.waiting.out)} not on a statement yet` : 'From your accounts'}
+            </p>
             {split.committed > 0 ? (
               <>
                 <div className="acc-split" aria-hidden="true">
@@ -233,8 +240,9 @@ export function AccountsMonth(props: {
         ) : null}
       </header>
       )}
-      {section === 'overview' ? <Overview its={its} lines={lines} regular={regular} changes={changes} yearOut={yearOut} statements={statements} closed={closed} month={month} today={today} /> : null}
-      {section === 'spending' ? <Spending its={its} lines={lines} query={query} onQuery={onQuery} jump={jump} /> : null}
+      {section === 'statements' ? null : notes}
+      {section === 'overview' ? <Overview its={its} lines={lines} waiting={waiting} regular={regular} changes={changes} yearOut={yearOut} statements={statements} closed={closed} month={month} today={today} /> : null}
+      {section === 'spending' ? <Spending its={its} lines={[...lines, ...waiting]} query={query} onQuery={onQuery} jump={jump} /> : null}
       {section === 'statements' ? <Statements its={its} /> : null}
     </>
   )
@@ -245,6 +253,7 @@ type Its = MoneyMonthSums
 function Overview({
   its,
   lines,
+  waiting,
   regular,
   changes,
   yearOut,
@@ -255,6 +264,7 @@ function Overview({
 }: {
   its: Its
   lines: readonly MoneyLine[]
+  waiting: readonly MoneyLine[]
   regular: readonly Regular[]
   changes: { started: RegularChange[]; lapsed: RegularChange[] }
   /** Money out over the year of this month, for the way in to the year. */
@@ -282,7 +292,7 @@ function Overview({
   return (
     <>
       <div className="acc-chart">
-        <Chart lines={lines} statements={statements} closed={closed} month={month} today={today} />
+        <Chart lines={lines} waiting={waiting} statements={statements} closed={closed} month={month} today={today} />
       </div>
       <div className="acc-tiles" role="group" aria-label="More about this month">
         {regular.length ? (
@@ -642,18 +652,20 @@ export function Item({ title, sub, value, tone, meter, swatch, unsorted = false,
 }
 
 /** Money out each month, from your accounts. */
-function Chart({ lines, statements, closed, month, today }: { lines: readonly MoneyLine[]; statements: readonly StatementRecord[]; closed: ReadonlySet<string>; month: string; today: string }) {
+function Chart({ lines, waiting, statements, closed, month, today }: { lines: readonly MoneyLine[]; waiting: readonly MoneyLine[]; statements: readonly StatementRecord[]; closed: ReadonlySet<string>; month: string; today: string }) {
   const { names } = useMoney()
   const [active, setActive] = useState<number | null>(null)
   const [page, setPage] = useState(0)
   const thisMonth = today.slice(0, 7)
   const last = shiftMonth(month, -page * CHART_MONTHS)
-  const months = moneyMonthTotals(lines, last, CHART_MONTHS)
+  const months = moneyMonthTotals(lines, last, CHART_MONTHS, waiting)
+  // What is on no statement yet is in each column, and never in the average: that is of the months the statements are complete for.
+  const fromStatements = moneyMonthTotals(lines, last, CHART_MONTHS)
   // The average counts only months that are over and have every statement in (v0.20.32): a month not begun, or with an
   // account's statements missing, is not a month of no spending.
   const coverage = monthCoverage(statements, closed, months.map((m) => m.month), today)
-  const average = averageOfComplete(months, coverage)
-  const hasEarlier = lines.some((line) => !line.moving && (line.amount < 0 || line.refund) && line.date.slice(0, 7) < months[0]!.month)
+  const average = averageOfComplete(fromStatements, coverage)
+  const hasEarlier = [...lines, ...waiting].some((line) => !line.moving && (line.amount < 0 || line.refund) && line.date.slice(0, 7) < months[0]!.month)
   const tapped = active === null ? undefined : months[active]
   const firstMonth = months[0]!.month
   const lastMonth = months[months.length - 1]!.month
@@ -802,7 +814,7 @@ export function PayeeRow({ group, out = false }: { group: PayeeGroup; out?: bool
 
   if (group.lines.length === 1) {
     const account = names.get(line.account) ?? line.account
-    const way = line.amount < 0 ? `Out of ${account}` : line.refund ? `Back into ${account}` : `Into ${account}`
+    const way = line.waiting ? waitingWords(line, (a) => names.get(a) ?? a) : line.amount < 0 ? `Out of ${account}` : line.refund ? `Back into ${account}` : `Into ${account}`
     const sub = [line.label ? group.payee.name : '', original ? `Original: ${original}` : '', `${shortDayMonth(line.date)} · ${way}${links.get(line.id) ? ' · Receipt' : ''}`].filter(Boolean).join(' · ')
     return <PaymentRow line={line} title={nameOf(line)} sub={sub} way={way} group={group} />
   }
@@ -893,6 +905,7 @@ export function LineList({ lines, why, moves = false, named = false }: { lines: 
   const name = (account: string) => names.get(account) ?? account
   const payees = named || new Set(lines.map((l) => l.payee.key)).size > 1
   const where = ({ line: l, to }: PaymentRowData, bare = false) => {
+    if (l.waiting) return waitingWords(l, name)
     if (to) return `${name(l.account)} → ${name(to.account)}`
     if (l.moving === 'flex') {
       const flex = l.amount > 0 ? 'Spread with Flex' : `Paid off, from ${name(l.account)}`

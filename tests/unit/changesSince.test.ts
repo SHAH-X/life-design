@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { addDocument } from '../../src/db/documents'
 import { saveBill, setBudget } from '../../src/db/bills'
 import { type LifeDesignDB, openDb } from '../../src/db/db'
+import { saveNoted } from '../../src/db/noted'
 import { listProduct } from '../../src/db/products'
 import { markItem, nameItem } from '../../src/db/receiptItems'
 import { countChangesSince } from '../../src/db/repo'
@@ -28,6 +29,15 @@ describe('changes since the last backup', () => {
     await nameItem('Tesco', 'Milk', 'Oat milk', phone)
     expect(await countChangesSince(null, phone)).toBe(6)
     expect(await countChangesSince(before, phone)).toBe(6)
+    expect(await countChangesSince(Date.now() + 1000, phone)).toBe(0)
+  })
+
+  it('counts a payment you noted (v0.65.0)', async () => {
+    const before = Date.now()
+    await new Promise((r) => setTimeout(r, 5))
+    await saveNoted({ date: '2026-10-05', amount: 450, name: 'Coffee', kind: '', account: null, forWho: '' }, null, phone)
+    expect(await countChangesSince(null, phone)).toBe(1)
+    expect(await countChangesSince(before, phone)).toBe(1)
     expect(await countChangesSince(Date.now() + 1000, phone)).toBe(0)
   })
 })

@@ -54,10 +54,12 @@ export function AccountsYear(props: {
   closed: ReadonlySet<string>
   /** Every year with something in it, oldest first: the years either side of this one. */
   years: readonly string[]
+  /** What is on no statement yet and still counts (payments you noted, receipts). */
+  waiting?: readonly MoneyLine[]
 }) {
-  const { lines, year, today, statements, closed, years } = props
+  const { lines, year, today, statements, closed, years, waiting = [] } = props
   const { kinds, names } = useMoney()
-  const its = moneyYear(lines, year, today, statements, closed, kinds)
+  const its = moneyYear(lines, year, today, statements, closed, kinds, waiting)
   const thisYear = today.slice(0, 4)
   const current = year === thisYear
   const earlier = years.filter((y) => y < year).at(-1)
@@ -101,7 +103,10 @@ export function AccountsYear(props: {
             {pounds(its.out)} <span>out</span>
           </strong>
         </p>
-        <p className="acc-caption">From your accounts{span ? ` · ${span}` : ''}</p>
+        <p className="acc-caption">
+          {its.waiting.out > 0 ? `${pounds(its.out - its.waiting.out)} on statements · ${pounds(its.waiting.out)} not on a statement yet` : 'From your accounts'}
+          {span ? ` · ${span}` : ''}
+        </p>
         {split.committed > 0 ? (
           <>
             <div className="acc-split" aria-hidden="true">

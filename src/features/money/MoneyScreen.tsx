@@ -25,6 +25,7 @@ import {
   unmatchReceiptPayment,
 } from '../../db/statements'
 import { investingMonths } from '../../domain/investing'
+import { notedResult, overlayNoted } from '../../domain/noted'
 import { cardAccountOf, classify, forNamesOf, giftCardsBefore, isGiftCardBuy, kindOf, labelsOf, linkGiftCards, linkReceipts, mayBeOwn, type MoneyLine, moneyMonth, nameOf, type Payee, type PayeeGroup, paymentsWithoutReceipt, type ReceiptOutcome, receiptOutcomes, receiptPaymentCandidates, savedFor, suggestedPeople, withFor } from '../../domain/money'
 import { notReadYet } from '../../domain/aiReading'
 import { approvalOf, inWords, ITEM_NAMES_SETTING, type KnownReceipt, money, onCard, receiptsAndCopies, rememberedKindsOf, rememberedNamesOf, shoppingMonth, shoppingMonths } from '../../domain/shopping'
@@ -42,6 +43,7 @@ import { Accounts, RenameSheet } from './Accounts'
 import { AccountsYear } from './AccountsYear'
 import { Investing } from './Investing'
 import { MoneyContext } from './MoneyContext'
+import { AddPaymentButton, NotedBlocks, NotedSheet, payableAccounts } from './AddPayment'
 import { AddReceipt } from './AddReceipt'
 import { ReceiptsMonth, ReceiptsShare, receiptsWord } from './Receipts'
 import { StatementImport } from './StatementImport'
@@ -67,6 +69,9 @@ export function MoneyScreen({ sub, legacyView }: { sub: string | null; legacyVie
   const investLines = useLiveQuery(() => db.investLines.toArray(), [])
   const investSummaries = useLiveQuery(() => db.investSummaries.toArray(), [])
   const productRecords = useLiveQuery(() => db.products.toArray(), [])
+  const notedRecords = useLiveQuery(() => db.noted.toArray(), [])
+  // The payment you noted that is open: 'new' for Add a payment.
+  const [noteId, setNoteId] = useState<string | null>(null)
   const [productKey, setProductKey] = useState<string | null>(null)
   const own = useLiveQuery(async () => ownPayeesOf(await db.settings.get(OWN_PAYEES)), [])
   const names = useAccountNames()
@@ -110,7 +115,7 @@ export function MoneyScreen({ sub, legacyView }: { sub: string | null; legacyVie
     if (legacyView) setView(legacyView)
   }, [legacyView])
   // Render only once loaded, so nothing jumps under your finger.
-  if (entries === undefined || bankLines === undefined || statements === undefined || investLines === undefined || investSummaries === undefined || productRecords === undefined || own === undefined || names === undefined || payeeNames === undefined || paymentNames === undefined || payeeFor === undefined || paymentFor === undefined || kinds === undefined || notes === undefined || remembered === undefined || itemFor === undefined || called === undefined || marks === undefined || receiptReviews === undefined || cardAccounts === undefined || closed === undefined || ownWords === undefined || purpose === undefined) return <Loading />
+  if (entries === undefined || bankLines === undefined || statements === undefined || investLines === undefined || investSummaries === undefined || productRecords === undefined || notedRecords === undefined || own === undefined || names === undefined || payeeNames === undefined || paymentNames === undefined || payeeFor === undefined || paymentFor === undefined || kinds === undefined || notes === undefined || remembered === undefined || itemFor === undefined || called === undefined || marks === undefined || receiptReviews === undefined || cardAccounts === undefined || closed === undefined || ownWords === undefined || purpose === undefined) return <Loading />
 
   const byId = new Map(entries.map((e) => [e.id, e]))
   const openEntry = (receipt: KnownReceipt) => {
@@ -129,12 +134,12 @@ export function MoneyScreen({ sub, legacyView }: { sub: string | null; legacyVie
   const open = (receipt: KnownReceipt) => (copyIds.has(receipt.id) ? openEntry(receipt) : setReceiptId(receipt.id))
   // A refund slip (v0.20.20) opens the same way; it's counted nowhere.
   const openReceipt = receiptId ? [...receipts, ...held, ...refunds].find((r) => r.id === receiptId) : undefined
-  const lines = withFor(classify(bankLines, new Set(own), payeeNames, labelsOf(notes, paymentNames)), payeeFor, paymentFor)
+  const classified = withFor(classify(bankLines, new Set(own), payeeNames, labelsOf(notes, paymentNames)), payeeFor, paymentFor)
   const forNames = forNamesOf(payeeFor, paymentFor, itemFor)
   const forSuggestions = suggestedPeople(entries.flatMap((e) => e.people), forNames)
   // Which account each card is (v0.24.0): only an account still brought in, or none of them.
   const cards = Object.fromEntries(Object.entries(cardAccounts).filter(([, account]) => account === '' || names.has(account)))
-  const links = linkReceipts(lines, receipts, receiptReviews.paymentLinks, cards)
+  const links = linkReceipts(classified, receipts, receiptReviews.paymentLinks, cards)
   const receiptReasons = receiptReviews.paymentReasons
   const manualReceiptByPayment = new Map(
     [...links].flatMap(([paymentId, receipt]) => (receiptReviews.paymentLinks[receipt.id] === paymentId ? [[paymentId, receipt.id] as const] : [])),
@@ -144,15 +149,23 @@ export function MoneyScreen({ sub, legacyView }: { sub: string | null; legacyVie
   const matchCandidates = new Map<string, MoneyLine[]>(
     receipts
       .filter((receipt) => !linkedReceiptIds.has(receipt.id) && !receiptReviews.acceptedDates.includes(receipt.id))
-      .map((receipt): [string, MoneyLine[]] => [receipt.id, receiptPaymentCandidates(lines, receipt, new Set(links.keys()), cards)])
+      .map((receipt): [string, MoneyLine[]] => [receipt.id, receiptPaymentCandidates(classified, receipt, new Set(links.keys()), cards)])
       .filter(([, candidates]) => candidates.length > 0),
   )
   const possiblePaymentIds = new Set<string>(matchCandidates.keys())
   // What became of each receipt, and the payments with no receipt (v0.35.0).
   // With no statement in there is nothing to match to: no outcome is told, not "0 of N matched" (audit 2026-11-20).
   // The gift card bought for each receipt paid by one (owner 2026-11-20): for the cost of a card is a little under what went on it.
-  const giftBuys = linkGiftCards(lines, receipts)
-  const outcomes = statements.length ? receiptOutcomes(receipts, lines, links, cards, statements, names, giftBuys) : new Map<string, ReceiptOutcome>()
+  const giftBuys = linkGiftCards(classified, receipts)
+  // Worked out with no statement in too: a receipt with none to match is waiting, and counts (`notedResult`).
+  const outcomesAll = receiptOutcomes(receipts, classified, links, cards, statements, names, giftBuys)
+  const outcomes = statements.length ? outcomesAll : new Map<string, ReceiptOutcome>()
+  // The payments you noted: found on a statement, asked about, still waiting or not found. What counts that is on no statement yet is
+  // `extra`; what a found one says about its line is laid over the line (nothing is written).
+  const noted = notedResult({ notes: notedRecords, lines: classified, statements, closed, receipts, outcomes: outcomesAll, names, cards, links })
+  const extra = noted.waiting
+  const lines = overlayNoted(classified, noted.byLine, paymentFor)
+  const hasMoney = lines.length > 0 || extra.length > 0
   const withoutReceipt = !statements.length ? [] : paymentsWithoutReceipt(lines, links, kinds, receipts, new Set([...matchCandidates.values()].flat().map((l) => l.id)))
   const paymentOfReceipt = new Map([...links].map(([lineId, receipt]) => [receipt.id, lines.find((l) => l.id === lineId)!]))
   const shownName = (account: string) => names.get(account) ?? account
@@ -184,10 +197,10 @@ export function MoneyScreen({ sub, legacyView }: { sub: string | null; legacyVie
   const thisMonth = today.slice(0, 7)
   const month = sub && /^\d{4}-\d{2}$/.test(sub) ? sub : thisMonth
   // The months with money in or out, oldest first: Accounts steps between them.
-  const accountMonths = [...new Set(lines.filter((l) => !l.moving).map((l) => l.date.slice(0, 7)))].sort()
+  const accountMonths = [...new Set([...lines.filter((l) => !l.moving), ...extra].map((l) => l.date.slice(0, 7)))].sort()
   // The years with money in or out, oldest first: the year page steps between them. A year is the Accounts view's only.
   const accountYears = [...new Set(accountMonths.map((m) => m.slice(0, 4)))]
-  const year = view === 'accounts' && lines.length && sub && /^\d{4}$/.test(sub) ? sub : null
+  const year = view === 'accounts' && hasMoney && sub && /^\d{4}$/.test(sub) ? sub : null
   // The arrows between months sit in the title row (Accounts only, where there is a month of money to step through).
   const { earlier: earlierMonth, later: laterMonth } = neighbourMonths(accountMonths, month, today)
   // Investing (Trading 212's trades, dividends and interest) steps between its own months; with none in this month it opens on its latest.
@@ -197,7 +210,7 @@ export function MoneyScreen({ sub, legacyView }: { sub: string | null; legacyVie
   const investNeighbours = { earlier: investMonths.filter((m) => m < investMonth).at(-1), later: investMonths.find((m) => m > investMonth) }
   const investLatest = investMonths.at(-1) ?? thisMonth
   // What Money works out for the month of your accounts is done once here: its title row says when a statement needs a look.
-  const its = lines.length ? moneyMonth(lines, month, today, statements, closed, kinds) : null
+  const its = hasMoney ? moneyMonth(lines, month, today, statements, closed, kinds, extra) : null
   const statementsOpen = view === 'accounts' && section === 'statements'
   const statementsButton = its ? (
     <button
@@ -216,7 +229,7 @@ export function MoneyScreen({ sub, legacyView }: { sub: string | null; legacyVie
   // Receipts' arrows: any month a receipt is dated in (a refund slip or an extra copy too), this month, and one read as dated ahead.
   const receiptSteps = receiptNeighbours(shoppingMonths([...receipts, ...held, ...refunds, ...copies.map((c) => c.copy)]), month, today)
   const steps =
-    view === 'accounts' && lines.length ? (
+    view === 'accounts' && hasMoney ? (
       <MonthStepper thisMonth={thisMonth} earlier={earlierMonth} later={laterMonth} />
     ) : view === 'investing' && investLines.length ? (
       <MonthStepper thisMonth={thisMonth} earlier={investNeighbours.earlier} later={investNeighbours.later} />
@@ -240,7 +253,13 @@ export function MoneyScreen({ sub, legacyView }: { sub: string | null; legacyVie
       : null
 
   return (
-    <MoneyContext.Provider value={{ links, receiptReasons, open, names, kinds, openPayment: (line, way, group) => setPayment({ line, way, group }), openKind: setKindFor, openRename: (payee) => { setRenamingLine(null); setRenaming(payee) }, importStatement: () => setImporting(true), moneyLine: (id) => lineById.get(id) }}>
+    <MoneyContext.Provider value={{ links, receiptReasons, open, names, kinds, openPayment: (line, way, group) => {
+        // A payment you noted, or a receipt standing in for a payment, is opened as itself, wherever it is listed.
+        if (!line.waiting) return setPayment({ line, way, group })
+        if (line.waiting.by === 'note') return setNoteId(line.waiting.id)
+        const receipt = receipts.find((r) => r.id === line.waiting!.id)
+        if (receipt) open(receipt)
+      }, openKind: setKindFor, openRename: (payee) => { setRenamingLine(null); setRenaming(payee) }, importStatement: () => setImporting(true), moneyLine: (id) => lineById.get(id), noted, addPayment: () => setNoteId('new') }}>
       <div className="money-screen">
         {year ? (
           <>
@@ -259,9 +278,9 @@ export function MoneyScreen({ sub, legacyView }: { sub: string | null; legacyVie
         {year ? null : (
           <div className="money-switch segmented" role="group" aria-label="Money sections">
           <button type="button" aria-pressed={view === 'accounts' && section === 'overview'} onClick={() => { setView('accounts'); setSection('overview') }}>
-            {lines.length ? 'Overview' : 'Accounts'}
+            {hasMoney ? 'Overview' : 'Accounts'}
           </button>
-          {lines.length ? (
+          {hasMoney ? (
             <button type="button" aria-pressed={view === 'accounts' && section === 'spending'} onClick={() => { setView('accounts'); setSection('spending') }}>
               Spending
             </button>
@@ -276,13 +295,14 @@ export function MoneyScreen({ sub, legacyView }: { sub: string | null; legacyVie
           ) : null}
         </div>
         )}
+        {!year && view === 'accounts' ? <AddPaymentButton /> : null}
         {year ? (
-          <AccountsYear key={`accounts-year-${year}`} lines={lines} year={year} today={today} statements={statements} closed={closed} years={accountYears} />
+          <AccountsYear key={`accounts-year-${year}`} lines={lines} waiting={extra} year={year} today={today} statements={statements} closed={closed} years={accountYears} />
         ) : view === 'investing' && investLines.length ? (
           <Investing key={`investing-${investMonth}`} lines={investLines} summaries={investSummaries} month={investMonth} latest={investLatest} thisMonth={thisMonth} />
-        ) : view === 'accounts' && lines.length ? (
+        ) : view === 'accounts' && hasMoney ? (
           // Keyed by month: a month opened from another starts afresh (a tapped chart column doesn't carry over).
-          <AccountsMonth key={`accounts-${month}`} lines={lines} its={its!} month={month} today={today} statements={statements} closed={closed} section={section} onSection={setSection} query={query} onQuery={setQuery} />
+          <AccountsMonth key={`accounts-${month}`} lines={lines} waiting={extra} notes={<NotedBlocks month={month} thisMonth={thisMonth} waiting={its!.waiting.lines} />} its={its!} month={month} today={today} statements={statements} closed={closed} section={section} onSection={setSection} query={query} onQuery={setQuery} />
         ) : view === 'receipts' ? (
           <>
             <AddReceipt waiting={receiptsWaiting} />
@@ -333,7 +353,7 @@ export function MoneyScreen({ sub, legacyView }: { sub: string | null; legacyVie
           </section>
         ) : null}
         {view === 'receipts' && month === thisMonth && receipts.length ? <ReceiptsShare receipts={receipts} /> : null}
-        {view === 'accounts' && !lines.length ? (
+        {view === 'accounts' && !hasMoney ? (
           <>
             {/* Bills and budgets are listed by you: not out of reach until a statement is in (audit 2026-11-23). */}
             <div className="acc-tiles">
@@ -342,7 +362,10 @@ export function MoneyScreen({ sub, legacyView }: { sub: string | null; legacyVie
             <Accounts />
           </>
         ) : null}
-        {importing ? <StatementImport onClose={() => setImporting(false)} /> : null}
+        {importing ? <StatementImport noted={noted} onClose={() => setImporting(false)} /> : null}
+        {noteId && (noteId === 'new' || noted.items.some((i) => i.note.id === noteId)) ? (
+          <NotedSheet key={noteId} item={noted.items.find((i) => i.note.id === noteId) ?? null} today={today} names={payableAccounts(names.keys())} forNames={forNames} onClose={() => setNoteId(null)} />
+        ) : null}
         {shown ? (
           <PaymentSheet
             key={shown.line.id}
@@ -387,6 +410,15 @@ export function MoneyScreen({ sub, legacyView }: { sub: string | null; legacyVie
                     setPayment(null)
                   }
               : null
+            }
+            // A statement line a payment you noted was found as: the note is one tap away, to change, take off, or say it isn't it.
+            onNote={
+              noted.byLine.get(shown.line.id)
+                ? () => {
+                    setNoteId(noted.byLine.get(shown.line.id)!.id)
+                    setPayment(null)
+                  }
+                : null
             }
             onClose={() => setPayment(null)}
           />

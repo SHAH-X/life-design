@@ -4,6 +4,7 @@ import {
   type AiReview,
   type Answer,
   type Bill,
+  type Noted,
   type Budget,
   type AuditEntry,
   type AreaCentre,
@@ -59,6 +60,7 @@ export type LifeDesignDB = Dexie & {
   products: EntityTable<Product, 'id'>
   bills: EntityTable<Bill, 'id'>
   budgets: EntityTable<Budget, 'id'>
+  noted: EntityTable<Noted, 'id'>
   documents: EntityTable<DocumentRecord, 'id'>
   documentFiles: EntityTable<DocumentFile, 'id'>
 }
@@ -233,6 +235,10 @@ export function openDb(name = DB_NAME): LifeDesignDB {
   database.version(18).stores({
     documents: 'id, type, createdAt',
     documentFiles: 'id',
+  })
+  // Step 1 of "name a payment when you make it" (v0.65.0): payments you noted: yours, so in a backup. A new, empty table.
+  database.version(19).stores({
+    noted: 'id, date',
   })
   return database
 }

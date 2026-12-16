@@ -427,7 +427,7 @@ export async function loadSuggestions(database: LifeDesignDB = defaultDb): Promi
   return computeSuggestions(recent)
 }
 
-/** Entries, days, evening answers, reviews, plans, views, maps, products, bills, budgets and documents created or changed after `since` (everything when never backed up). */
+/** Entries, days, evening answers, reviews, plans, views, maps, products, bills, budgets, noted payments and documents created or changed after `since` (everything when never backed up). */
 export async function countChangesSince(since: number | null, database: LifeDesignDB = defaultDb): Promise<number> {
   const tables = [
     database.entries,
@@ -444,7 +444,7 @@ export async function countChangesSince(since: number | null, database: LifeDesi
   const counts = await Promise.all(tables.map((t) => (since === null ? t.count() : t.where('updatedAt').above(since).count())))
   // Yours too, and in every backup (v0.57.0: they weren't counted, so a day of adding documents read "no changes"): counted by
   // `updatedAt` without an index for those made before it was thought of.
-  const more = [database.products, database.bills, database.budgets, database.documents] as const
+  const more = [database.products, database.bills, database.budgets, database.noted, database.documents] as const
   const counted = await Promise.all(more.map((t) => (since === null ? t.count() : t.filter((r) => r.updatedAt > since).count())))
   // What you'd buy again (v0.60.0) is a setting, so each mark is counted by when you made it.
   const marks = Object.values(marksOf((await database.settings.get(ITEM_MARKS_SETTING))?.value)).filter((m) => since === null || m.at > since)
