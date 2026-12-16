@@ -2,7 +2,7 @@ import { useId, useLayoutEffect, useRef, useState } from 'react'
 import { db } from '../../db/db'
 import { addToDos } from '../../db/repo'
 import type { Step } from '../../db/types'
-import { suggest, type Bought } from '../../domain/shoppingList'
+import { keyOf, suggest, type Bought } from '../../domain/shoppingList'
 import { todoIcon } from '../../domain/todoIcon'
 import { SHOPPING } from '../../domain/todoLists'
 import { Icon } from '../../ui/Icon'
@@ -29,6 +29,18 @@ export function Suggestions({ bought, steps, onList }: { bought: readonly Bought
     anchor.current = null
     window.scrollBy(0, held.row.getBoundingClientRect().top - held.top)
   }, [steps])
+
+  // Ticked only while it is on the list: taken off again (deleted or ticked off), it is offered again. A tap whose
+  // to-do hasn't arrived yet is left alone.
+  const arrived = useRef(new Set<string>())
+  useLayoutEffect(() => {
+    const on = new Set(onList.map(keyOf))
+    for (const name of taken) if (on.has(keyOf(name))) arrived.current.add(name)
+    const gone = taken.filter((name) => arrived.current.has(name) && !on.has(keyOf(name)))
+    if (gone.length === 0) return
+    for (const name of gone) arrived.current.delete(name)
+    setTaken(taken.filter((name) => !gone.includes(name)))
+  }, [onList, taken])
 
   if (bought.length === 0) return null
   const stillOn = onList.filter((words) => !taken.includes(words))

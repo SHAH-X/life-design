@@ -150,3 +150,29 @@ test('on Shopping, what you buy often is one tap, every size is one thing, and t
   await tab(page, 'Work').click()
   await expect(offered).toHaveCount(0)
 })
+
+test('on Shopping, one taken off the list again can be added again', async ({ page }, testInfo) => {
+  const items = ['Bananas', 'Rice'].map((name) => ({ name, price: 100, quantity: 1 }))
+  const entry = {
+    ...freeWriting('r1', '', 2, NOW),
+    photos: [{ id: 'r1-photo', text: null, receipt: true, ai: { by: 'Gemini · gemini-test', at: 1, text: '', description: '', receipt: { shop: 'Corner Shop', date: null, currency: '£', items, total: 200 } } }],
+  }
+  await restoreBackup(page, testInfo.outputPath('bought.json'), backupWith({ entries: [entry] }, NOW))
+  await page.goto('./#/todo')
+  await tab(page, 'Shopping').click()
+  const offered = page.getByRole('region', { name: 'Suggestions' })
+
+  // Deleted.
+  await offered.getByRole('button', { name: 'Add Bananas' }).click()
+  await expect(shown(page)).toHaveText(['Bananas'])
+  await shown(page).filter({ hasText: 'Bananas' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click()
+  await offered.getByRole('button', { name: 'Add Bananas' }).click()
+  await expect(shown(page)).toHaveText(['Bananas'])
+  await expect(offered.getByRole('button', { name: 'Bananas, added' })).toBeDisabled()
+
+  // Ticked off.
+  await page.waitForTimeout(350)
+  await page.getByRole('button', { name: 'Tick off Bananas' }).click()
+  await expect(offered.getByRole('button', { name: 'Add Bananas' })).toBeEnabled()
+})

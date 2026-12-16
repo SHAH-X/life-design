@@ -47,7 +47,7 @@ export function withoutSize(name: string): string {
   return /\p{L}/u.test(bare) ? bare : name.trim()
 }
 
-const keyOf = (name: string) => withoutSize(name).replace(/\s+/g, ' ').toLowerCase()
+export const keyOf = (name: string) => withoutSize(name).replace(/\s+/g, ' ').toLowerCase()
 
 /** Everything you've bought lately or listed before, the most often first. Items marked "Not again" are left out. */
 export function boughtBefore(receipts: readonly KnownReceipt[], steps: readonly Step[], marks: ItemMarks, today: string): Bought[] {
