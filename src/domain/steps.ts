@@ -139,12 +139,16 @@ export const TODAY_LIMIT = 3
 /**
  * What Today shows: up to three one-off to-dos, those due today or earlier first (the oldest day first), then those
  * with no day (the newest first). Later days wait in the whole list. `total` counts every one-off still to do.
+ * `done` is every one-off ticked today, the last ticked first: they stay, crossed out, until the day ends.
  */
-export function toDosForToday(steps: readonly Step[], today: string): { shown: Step[]; total: number } {
+export function toDosForToday(steps: readonly Step[], today: string): { shown: Step[]; done: Step[]; total: number } {
   const open = steps.filter((s) => s.status === 'active' && s.kind === 'once')
   const due = open.filter((s) => s.due && s.due <= today).sort((a, b) => a.due!.localeCompare(b.due!) || b.createdAt - a.createdAt)
   const anyDay = open.filter((s) => !s.due).sort((a, b) => b.createdAt - a.createdAt)
-  return { shown: [...due, ...anyDay].slice(0, TODAY_LIMIT), total: open.length }
+  const done = steps
+    .filter((s) => s.status === 'done' && s.kind === 'once' && s.finishedAt !== null && toDateKey(new Date(s.finishedAt)) === today)
+    .sort((a, b) => b.finishedAt! - a.finishedAt!)
+  return { shown: [...due, ...anyDay].slice(0, TODAY_LIMIT), done, total: open.length }
 }
 
 export function dayLabel(due: string, today: string): string {

@@ -49,6 +49,20 @@ describe('addToDos', () => {
   })
 })
 
+describe('ticked today', () => {
+  it('stays on Today until the day ends, the last ticked first, and not after', async () => {
+    await addToDos('Buy stamps\nCall the dentist\nPost the parcel', undefined, database)
+    const [a, b] = (await database.steps.toArray()).sort((x, y) => y.createdAt - x.createdAt)
+    const at = (day: number, hour: number) => new Date(2026, 11, day, hour).getTime()
+    await database.steps.update(a!.id, { status: 'done', finishedAt: at(16, 9) })
+    await database.steps.update(b!.id, { status: 'done', finishedAt: at(16, 11) })
+    const saved = await database.steps.toArray()
+    expect(toDosForToday(saved, '2026-12-16').done.map((s) => s.text)).toEqual(['Call the dentist', 'Buy stamps'])
+    expect(toDosForToday(saved, '2026-12-16').total).toBe(1)
+    expect(toDosForToday(saved, '2026-12-17').done).toEqual([])
+  })
+})
+
 describe('a backup', () => {
   it('keeps the day, and has a new format so an older version does not drop it', async () => {
     await addToDos('Pay the water bill', '2026-12-18', database)

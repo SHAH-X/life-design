@@ -3416,6 +3416,15 @@ button.link.todo-add {
   border-radius: var(--radius-pill);
 }
 
+.todo-tick.done::before {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+.todo-words.done span {
+  text-decoration: line-through;
+}
+
 .todo-words {
   display: flex;
   flex: 1;

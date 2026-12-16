@@ -141,7 +141,7 @@ describe('toDosForToday: up to three, due ones first; later days wait', () => {
 
   it('leaves out ongoing, done and stopped ones', () => {
     const steps = [step('Walk each evening', { kind: 'ongoing' }), step('Posted it', { status: 'done' }), step('Let it go', { status: 'stopped' })]
-    expect(toDosForToday(steps, TODAY)).toEqual({ shown: [], total: 0 })
+    expect(toDosForToday(steps, TODAY)).toEqual({ shown: [], done: [], total: 0 })
   })
 })
 
