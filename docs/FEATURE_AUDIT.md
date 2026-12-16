@@ -23,7 +23,7 @@ The app is a phone-only journal with a Money tab. No server, account, cloud sync
 ## B. Receipts
 | Capability | Status | Where / note |
 |---|---|---|
-| Camera and image capture | EXISTING | `AddReceipt.tsx`; long receipts in parts |
+| Camera and image capture | EXISTING | `AddReceipt.tsx`; a screenshot from the library (v0.66.0); long receipts in parts |
 | PDF receipts | MISSING | PDF.js reads statements only |
 | On-phone OCR, AI optional | EXISTING | PaddleOCR on the phone; Gemini or OpenAI reads a receipt when the owner turns it on |
 | Shop, date, time, items, quantity, savings, total, card | EXISTING | `receipts.ts`, `aiReading.ts`; receipt number MISSING |
@@ -49,7 +49,7 @@ The app is a phone-only journal with a Money tab. No server, account, cloud sync
 | Capability | Status | Where / note |
 |---|---|---|
 | Detect regular payments, yearly cost, next due, changes, stopped | EXISTING | `regularPayments`, `regularChanges` (monthly and weekly only) |
-| Manual items, annual or quarterly cadence, renewal, notes | EXISTING (v0.56.0) | `bills`; weekly, monthly, 3-monthly, yearly; payment method; kept from a found regular payment |
+| Manual items, annual or quarterly cadence, renewal, notes | EXISTING (v0.56.0) | `bills`; weekly, monthly, 3-monthly, yearly; payment method; kept from a found regular payment; counted on the due day until a statement shows it (v0.66.0) |
 | Reminders | PARTIAL (v0.56.0) | A calendar file you add yourself (an alert two days before, repeating); no push by rule |
 | Forgotten subscriptions | PARTIAL | A bill shows when it was last paid, so a quiet one shows; nothing can tell a subscription you no longer use |
 

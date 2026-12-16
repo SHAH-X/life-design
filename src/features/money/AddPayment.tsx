@@ -210,7 +210,7 @@ export const payableAccounts = (accounts: Iterable<string>): string[] => [...acc
 
 /** The month's lists: what is not on a statement yet (and counted), what to answer, and what was not found. The payments are listed
  *  through `PaymentRow`, so each opens the same sheet wherever it is seen. A note swipes away with Undo. */
-export function NotedBlocks({ month, thisMonth, waiting }: { month: string; thisMonth: string; waiting: readonly MoneyLine[] }) {
+export function NotedBlocks({ month, thisMonth, waiting, missingBills = [], billWhy = new Map() }: { month: string; thisMonth: string; waiting: readonly MoneyLine[]; missingBills?: readonly MoneyLine[]; billWhy?: ReadonlyMap<string, string> }) {
   const { noted, names } = useMoney()
   const offerUndo = useUndo()
   const account = (name: string) => names.get(name) ?? name
@@ -249,11 +249,14 @@ export function NotedBlocks({ month, thisMonth, waiting }: { month: string; this
           </ul>
         </Block>
       ) : null}
-      {missing.length ? (
+      {missing.length || missingBills.length ? (
         <Block title="Not found" status="Left out of your totals">
           <ul className="acc-list">
             {missing.map((i) => (
               <PaymentRow key={i.note.id} line={i.line} title={i.note.name} sub={`${noteSays(i, account)} · ${i.state.state === 'not-found' ? i.state.why : ''}`} way="Not found" />
+            ))}
+            {missingBills.map((line) => (
+              <PaymentRow key={line.id} line={line} title={line.payee.name} sub={`${shortDayMonth(line.date)} · bill · ${billWhy.get(line.id) ?? ''}`} way="Not found" />
             ))}
           </ul>
         </Block>

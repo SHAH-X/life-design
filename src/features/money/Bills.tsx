@@ -11,6 +11,7 @@ import { canShareFile, downloadFile, shareFile } from '../../lib/share'
 import { buildIcs } from '../../reminders/ics'
 import { Dialog } from '../../ui/Dialog'
 import { Icon } from '../../ui/Icon'
+import { useMoney } from './MoneyContext'
 
 // Bills and subscriptions you list yourself, and a monthly budget for each kind of spending (step 4, 2026-11-23, owner-approved
 // plan). Nothing here pays, changes or cancels anything: it says what you listed, when it falls due, and what the statements last
@@ -24,7 +25,7 @@ const EVERY: readonly BillEvery[] = ['week', 'month', 'quarter', 'year']
 export function BillsTile(props: { lines: readonly MoneyLine[]; kindSpend: Readonly<Record<string, number>>; statements: readonly StatementRecord[]; closed: ReadonlySet<string>; month: string; today: string }) {
   const bills = useLiveQuery(() => db.bills.toArray(), [])
   const budgets = useLiveQuery(() => db.budgets.toArray(), [])
-  const [open, setOpen] = useState(false)
+  const { billsOpen: open, setBillsOpen: setOpen } = useMoney()
   // Reserves its space until the data is in, so nothing moves under the finger.
   if (!bills || !budgets) return <span className="acc-tile" aria-hidden="true">&nbsp;</span>
   const total = billsTotal(bills)

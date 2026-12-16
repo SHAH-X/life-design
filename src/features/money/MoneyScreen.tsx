@@ -26,6 +26,9 @@ import {
 } from '../../db/statements'
 import { investingMonths } from '../../domain/investing'
 import { notedResult, overlayNoted } from '../../domain/noted'
+import { expectedBills } from '../../domain/expected'
+import { BILL_SKIPS, billSkipsOf, skipBill } from '../../db/bills'
+import { ExpectedSheet } from './ExpectedSheet'
 import { cardAccountOf, classify, forNamesOf, giftCardsBefore, isGiftCardBuy, kindOf, labelsOf, linkGiftCards, linkReceipts, mayBeOwn, type MoneyLine, moneyMonth, nameOf, type Payee, type PayeeGroup, paymentsWithoutReceipt, type ReceiptOutcome, receiptOutcomes, receiptPaymentCandidates, savedFor, suggestedPeople, withFor } from '../../domain/money'
 import { notReadYet } from '../../domain/aiReading'
 import { approvalOf, inWords, ITEM_NAMES_SETTING, type KnownReceipt, money, onCard, receiptsAndCopies, rememberedKindsOf, rememberedNamesOf, shoppingMonth, shoppingMonths } from '../../domain/shopping'
@@ -70,6 +73,11 @@ export function MoneyScreen({ sub, legacyView }: { sub: string | null; legacyVie
   const investSummaries = useLiveQuery(() => db.investSummaries.toArray(), [])
   const productRecords = useLiveQuery(() => db.products.toArray(), [])
   const notedRecords = useLiveQuery(() => db.noted.toArray(), [])
+  const billRecords = useLiveQuery(() => db.bills.toArray(), [])
+  const billSkips = useLiveQuery(async () => billSkipsOf(await db.settings.get(BILL_SKIPS)), [])
+  // The expected bill that is open, by its line's id.
+  const [billsOpen, setBillsOpen] = useState(false)
+  const [billLineId, setBillLineId] = useState<string | null>(null)
   // The payment you noted that is open: 'new' for Add a payment.
   const [noteId, setNoteId] = useState<string | null>(null)
   const [productKey, setProductKey] = useState<string | null>(null)
@@ -115,7 +123,7 @@ export function MoneyScreen({ sub, legacyView }: { sub: string | null; legacyVie
     if (legacyView) setView(legacyView)
   }, [legacyView])
   // Render only once loaded, so nothing jumps under your finger.
-  if (entries === undefined || bankLines === undefined || statements === undefined || investLines === undefined || investSummaries === undefined || productRecords === undefined || notedRecords === undefined || own === undefined || names === undefined || payeeNames === undefined || paymentNames === undefined || payeeFor === undefined || paymentFor === undefined || kinds === undefined || notes === undefined || remembered === undefined || itemFor === undefined || called === undefined || marks === undefined || receiptReviews === undefined || cardAccounts === undefined || closed === undefined || ownWords === undefined || purpose === undefined) return <Loading />
+  if (entries === undefined || bankLines === undefined || statements === undefined || investLines === undefined || investSummaries === undefined || productRecords === undefined || notedRecords === undefined || billRecords === undefined || billSkips === undefined || own === undefined || names === undefined || payeeNames === undefined || paymentNames === undefined || payeeFor === undefined || paymentFor === undefined || kinds === undefined || notes === undefined || remembered === undefined || itemFor === undefined || called === undefined || marks === undefined || receiptReviews === undefined || cardAccounts === undefined || closed === undefined || ownWords === undefined || purpose === undefined) return <Loading />
 
   const byId = new Map(entries.map((e) => [e.id, e]))
   const openEntry = (receipt: KnownReceipt) => {
@@ -163,7 +171,9 @@ export function MoneyScreen({ sub, legacyView }: { sub: string | null; legacyVie
   // The payments you noted: found on a statement, asked about, still waiting or not found. What counts that is on no statement yet is
   // `extra`; what a found one says about its line is laid over the line (nothing is written).
   const noted = notedResult({ notes: notedRecords, lines: classified, statements, closed, receipts, outcomes: outcomesAll, names, cards, links })
-  const extra = noted.waiting
+  // Bills you listed that are due and on no statement yet, never beside a payment or receipt that already counts.
+  const expected = expectedBills({ bills: billRecords, lines: classified, statements, closed, skipped: new Set(billSkips), already: noted.waiting, today: toDateKey(new Date()) })
+  const extra = [...noted.waiting, ...expected.waiting].sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id))
   const lines = overlayNoted(classified, noted.byLine, paymentFor)
   const hasMoney = lines.length > 0 || extra.length > 0
   const withoutReceipt = !statements.length ? [] : paymentsWithoutReceipt(lines, links, kinds, receipts, new Set([...matchCandidates.values()].flat().map((l) => l.id)))
@@ -257,9 +267,10 @@ export function MoneyScreen({ sub, legacyView }: { sub: string | null; legacyVie
         // A payment you noted, or a receipt standing in for a payment, is opened as itself, wherever it is listed.
         if (!line.waiting) return setPayment({ line, way, group })
         if (line.waiting.by === 'note') return setNoteId(line.waiting.id)
+        if (line.waiting.by === 'bill') return setBillLineId(line.id)
         const receipt = receipts.find((r) => r.id === line.waiting!.id)
         if (receipt) open(receipt)
-      }, openKind: setKindFor, openRename: (payee) => { setRenamingLine(null); setRenaming(payee) }, importStatement: () => setImporting(true), moneyLine: (id) => lineById.get(id), noted, addPayment: () => setNoteId('new') }}>
+      }, openKind: setKindFor, openRename: (payee) => { setRenamingLine(null); setRenaming(payee) }, importStatement: () => setImporting(true), moneyLine: (id) => lineById.get(id), noted, addPayment: () => setNoteId('new'), billsOpen, setBillsOpen }}>
       <div className="money-screen">
         {year ? (
           <>
@@ -302,7 +313,7 @@ export function MoneyScreen({ sub, legacyView }: { sub: string | null; legacyVie
           <Investing key={`investing-${investMonth}`} lines={investLines} summaries={investSummaries} month={investMonth} latest={investLatest} thisMonth={thisMonth} />
         ) : view === 'accounts' && hasMoney ? (
           // Keyed by month: a month opened from another starts afresh (a tapped chart column doesn't carry over).
-          <AccountsMonth key={`accounts-${month}`} lines={lines} waiting={extra} notes={<NotedBlocks month={month} thisMonth={thisMonth} waiting={its!.waiting.lines} />} its={its!} month={month} today={today} statements={statements} closed={closed} section={section} onSection={setSection} query={query} onQuery={setQuery} />
+          <AccountsMonth key={`accounts-${month}`} lines={lines} waiting={extra} notes={<NotedBlocks month={month} thisMonth={thisMonth} waiting={its!.waiting.lines} missingBills={expected.missing.filter((l) => l.date.startsWith(month))} billWhy={expected.why} />} its={its!} month={month} today={today} statements={statements} closed={closed} section={section} onSection={setSection} query={query} onQuery={setQuery} />
         ) : view === 'receipts' ? (
           <>
             <AddReceipt waiting={receiptsWaiting} />
@@ -363,6 +374,15 @@ export function MoneyScreen({ sub, legacyView }: { sub: string | null; legacyVie
           </>
         ) : null}
         {importing ? <StatementImport noted={noted} onClose={() => setImporting(false)} /> : null}
+        {billLineId ? (
+          <ExpectedSheet
+            line={[...expected.waiting, ...expected.missing].find((l) => l.id === billLineId)}
+            why={expected.why.get(billLineId)}
+            onSkip={(key) => skipBill(key, true)}
+            onUnskip={(key) => skipBill(key, false)}
+            onClose={() => setBillLineId(null)}
+          />
+        ) : null}
         {noteId && (noteId === 'new' || noted.items.some((i) => i.note.id === noteId)) ? (
           <NotedSheet key={noteId} item={noted.items.find((i) => i.note.id === noteId) ?? null} today={today} names={payableAccounts(names.keys())} forNames={forNames} onClose={() => setNoteId(null)} />
         ) : null}

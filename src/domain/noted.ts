@@ -110,7 +110,7 @@ export function receiptLine(receipt: KnownReceipt): MoneyLine {
 }
 
 /** Whether statements cover every day from `from` to `to`, together. */
-function covers(spans: readonly { from: string; to: string }[], from: string, to: string): boolean {
+export function covers(spans: readonly { from: string; to: string }[], from: string, to: string): boolean {
   let day = from
   while (day <= to) {
     const reach = spans.filter((s) => s.from <= day && s.to >= day).reduce((latest, s) => (s.to > latest ? s.to : latest), '')
@@ -323,6 +323,7 @@ export function overlayNoted(lines: readonly MoneyLine[], byLine: ReadonlyMap<st
  *  on a statement yet. `account` shows an account by its name. */
 export function waitingWords(line: Pick<MoneyLine, 'account' | 'waiting'>, account: (name: string) => string): string {
   if (line.waiting?.by === 'receipt') return 'receipt · not on a statement yet'
+  if (line.waiting?.by === 'bill') return 'bill due · not on a statement yet'
   if (line.account === 'Cash') return 'cash'
   return line.account ? `out of ${account(line.account)} · not on a statement yet` : 'not on a statement yet'
 }

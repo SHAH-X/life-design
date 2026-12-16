@@ -25,6 +25,9 @@ export interface MoneyContextValue {
   noted: NotedResult
   /** Opens "Add a payment". */
   addPayment: () => void
+  /** Whether Bills and budgets is open: kept here, as its tile moves once a first bill gives the month a figure (v0.66.0). */
+  billsOpen: boolean
+  setBillsOpen: (open: boolean) => void
 }
 
 export const MoneyContext = createContext<MoneyContextValue>({
@@ -40,6 +43,8 @@ export const MoneyContext = createContext<MoneyContextValue>({
   moneyLine: () => undefined,
   noted: { items: [], waiting: [], byLine: new Map() },
   addPayment: () => {},
+  billsOpen: false,
+  setBillsOpen: () => {},
 })
 
 export const useMoney = () => useContext(MoneyContext)

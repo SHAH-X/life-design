@@ -45,6 +45,7 @@ export function AddReceipt({ waiting }: { waiting: number }) {
   return (
     <div>
       <Camera label="Add a receipt" disabled={adding} onFile={(file) => void add(file, false)} />
+      <Camera label="Choose a receipt screenshot" library disabled={adding} onFile={(file) => void add(file, false)} />
       {last ? <Camera label="Add another part" disabled={adding} onFile={(file) => void add(file, true)} /> : null}
       {problem ? (
         <p className="error small" role="alert">
@@ -62,14 +63,15 @@ export function AddReceipt({ waiting }: { waiting: number }) {
   )
 }
 
-/** A button that opens the iPhone's camera, its hidden file input covering it (UI rule). */
-function Camera({ label, disabled, onFile }: { label: string; disabled: boolean; onFile: (file: File) => void }) {
+/** A button that opens the iPhone's camera, or its photo library (`library`, v0.66.0: an emailed receipt's screenshot), its
+ *  hidden file input covering it (UI rule). */
+function Camera({ label, disabled, library, onFile }: { label: string; disabled: boolean; library?: boolean; onFile: (file: File) => void }) {
   return (
     <label className="button photo-add">
       <input
         type="file"
         accept="image/*"
-        capture="environment"
+        {...(library ? {} : { capture: 'environment' as const })}
         disabled={disabled}
         onChange={(e) => {
           const file = e.target.files?.[0]

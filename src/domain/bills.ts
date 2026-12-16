@@ -25,7 +25,7 @@ export function billsTotal(bills: readonly Bill[]): { year: number; count: numbe
 
 /** The `k`th payment after the one you gave, counted from it each time so a short month doesn't pull later ones earlier
  *  (31 Jan + 1 month is 28 Feb, and + 2 months is 31 Mar). */
-const dueAfter = (bill: Pick<Bill, 'every' | 'next'>, k: number): string => {
+export const dueAfter = (bill: Pick<Bill, 'every' | 'next'>, k: number): string => {
   switch (bill.every) {
     case 'week':
       return addDays(bill.next, 7 * k)

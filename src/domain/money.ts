@@ -56,7 +56,7 @@ export interface MoneyLine extends BankLine {
   /** Set on a line that is not on any statement: a payment you noted, or a receipt, standing in for it until its statement comes
    *  in (src/domain/noted.ts). Counted in money out, the kinds, who it was for, the chart and the year, and left out of everything
    *  that is about the statements: what rose, regular payments, balances, averages. Its id can never be a statement line's. */
-  waiting?: { by: 'note' | 'receipt'; id: string }
+  waiting?: { by: 'note' | 'receipt' | 'bill'; id: string }
 }
 
 /** The rest of the money out, under "Who it was for". */
@@ -1041,7 +1041,7 @@ export function upcoming(regular: readonly Regular[], today: string, days: numbe
 const RECEIPT_DAYS = 3
 
 /** Whether a receipt's shop is a payment's payee: the same chain, or the same first word (3 letters or more). */
-function samePlace(shop: string, payee: Payee): boolean {
+export function samePlace(shop: string, payee: Payee): boolean {
   const key = shopKey(shop)
   if (!key) return false
   if (key === payee.key) return true

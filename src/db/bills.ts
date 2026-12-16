@@ -1,5 +1,6 @@
 import { isDateKey } from '../lib/dates'
 import { db as defaultDb, type LifeDesignDB } from './db'
+import { changeSetting } from './repo'
 import { guardWrite } from './saveErrors'
 import type { Bill } from './types'
 
@@ -49,4 +50,14 @@ export async function setBudget(kind: string, amount: number | null, database: L
       await database.budgets.put({ id: kind, kind, amount, createdAt: was?.createdAt ?? now, updatedAt: now })
     }),
   )
+}
+
+/** Bill cycles you said were not paid (v0.66.0), as `billId:day`: a setting, so in backups. */
+export const BILL_SKIPS = 'billSkips'
+
+export const billSkipsOf = (setting: { value: unknown } | undefined): string[] =>
+  Array.isArray(setting?.value) ? setting.value.filter((key): key is string => typeof key === 'string') : []
+
+export async function skipBill(key: string, skip: boolean, database: LifeDesignDB = defaultDb): Promise<void> {
+  await changeSetting(BILL_SKIPS, (row) => (skip ? [...new Set([...billSkipsOf(row), key])] : billSkipsOf(row).filter((k) => k !== key)), database)
 }
