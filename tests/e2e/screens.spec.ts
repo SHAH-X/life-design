@@ -465,6 +465,8 @@ for (const scheme of ['light'] as const) {
       await page.goto('./#/money')
       const statementPath = testInfo.outputPath('matches-statement.pdf')
       await writeFile(statementPath, makePdf(MONZO_LIKE))
+      // With receipts but no statement, "Bring in a statement" is under Statements, in the title row (v0.40.0).
+      await page.locator('.money-title').getByRole('button', { name: 'Statements', exact: true }).click()
       await page.getByRole('button', { name: 'Bring in a statement' }).click()
       const statementSheet = page.getByRole('dialog', { name: 'Bring in a statement' })
       await statementSheet.locator('input[type="file"]').setInputFiles(statementPath)
