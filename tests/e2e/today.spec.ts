@@ -232,8 +232,8 @@ test('scrolling inside a sheet never moves the page behind it', async ({ page },
   await page.goto('./#/today')
   const behind = page.locator('main .entry-list').getByRole('button', { name: /^Commute/ })
   await expect(behind).toBeVisible()
-  await page.evaluate(() => window.scrollTo(0, 200))
-  await expect.poll(() => page.evaluate(() => Math.round(window.scrollY))).toBe(200)
+  await page.evaluate(() => window.scrollTo(0, 150))
+  await expect.poll(() => page.evaluate(() => Math.round(window.scrollY))).toBe(150)
   const top = async () => Math.round((await behind.boundingBox())?.y ?? Number.NaN)
   const before = await top()
 
@@ -252,7 +252,7 @@ test('scrolling inside a sheet never moves the page behind it', async ({ page },
   // Closing the sheet leaves the page exactly where it was.
   await sheet.getByRole('button', { name: 'Close' }).click()
   await expect(sheet).toBeHidden()
-  await expect.poll(() => page.evaluate(() => Math.round(window.scrollY))).toBe(200)
+  await expect.poll(() => page.evaluate(() => Math.round(window.scrollY))).toBe(150)
   expect(await top()).toBe(before)
 })
 

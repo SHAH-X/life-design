@@ -162,6 +162,11 @@ describe('openInOrder: due ones first, then no day, then later', () => {
 describe('a to-do with a day', () => {
   const now = new Date(2026, 11, 16, 12).getTime()
 
+  it('never asks Keep or Finish about a grocery, however long it has waited', () => {
+    const old = now - (STALE_DAYS + 5) * DAY
+    expect(isStale(step('Rice', { updatedAt: old, list: 'shopping' }), now)).toBe(false)
+  })
+
   it('is not "not touched lately" while its day is still to come', () => {
     const old = now - (STALE_DAYS + 5) * DAY
     expect(isStale(step('Renew the card', { updatedAt: old, due: '2027-02-01' }), now)).toBe(false)

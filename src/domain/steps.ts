@@ -117,7 +117,8 @@ export function stepsForActivity(steps: readonly Step[], activity: string): Step
 export const STALE_DAYS = 28
 
 export function isStale(step: Step, now: number): boolean {
-  // One whose day is still to come is waiting for it, not forgotten.
+  // A grocery waits in its aisle however long (owner). One whose day is still to come is waiting for it, not forgotten.
+  if (step.list === SHOPPING) return false
   if (step.due && step.due >= toDateKey(new Date(now))) return false
   return step.status === 'active' && now - step.updatedAt > STALE_DAYS * 86_400_000
 }
