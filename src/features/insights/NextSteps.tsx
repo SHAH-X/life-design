@@ -11,7 +11,7 @@ import { SwipeRow } from '../../ui/SwipeRow'
 import { useEntryTitle } from '../areas/AreasProvider'
 import { Evidence } from './Evidence'
 import { Icon } from '../../ui/Icon'
-import { DayField } from '../today/DayField'
+import { useDayField } from '../today/DayField'
 import { useToday } from '../today/useToday'
 import { BackLink } from '../../ui/BackLink'
 
@@ -162,8 +162,12 @@ export function NextStepsPage({ steps, entries }: { steps: readonly Step[]; entr
   )
 }
 
-/** Add a step by hand, or change one: its words, when, how often; finish, take it up again, merge or delete it. */
-export function StepSheet({ step, steps, entries, onClose }: { step: Step | null; steps: readonly Step[]; entries: ReadonlyMap<string, Entry>; onClose: () => void }) {
+/**
+ * Add a step by hand, or change one: its words, then a short row each for day, when and how often (v0.68). Finish,
+ * take it up again, merge or delete it. From Today there is no "I did it": the circle on the list does that.
+ */
+export function StepSheet(props: { step: Step | null; steps: readonly Step[]; entries: ReadonlyMap<string, Entry>; fromToday?: boolean; onClose: () => void }) {
+  const { step, steps, entries, fromToday = false, onClose } = props
   const textId = useId()
   const whenId = useId()
   const kindId = useId()
@@ -174,6 +178,7 @@ export function StepSheet({ step, steps, entries, onClose }: { step: Step | null
   const [kind, setKind] = useState<StepKind>(step?.kind ?? 'once')
   const [same, setSame] = useState<Step | null>(null)
   const [due, setDue] = useState(step?.due ?? '')
+  const day = useDayField(due, setDue)
   const others = steps.filter((s) => s.status === 'active' && s.id !== step?.id)
 
   const keepNew = async () => {
@@ -192,33 +197,80 @@ export function StepSheet({ step, steps, entries, onClose }: { step: Step | null
   }
 
   const footer = (
-    <button type="button" className="primary wide" disabled={!text.trim()} onClick={() => void (step ? save() : keepNew())}>
-      {step ? 'Save' : 'Keep'}
-    </button>
+    <div className="footer-row">
+      {step ? (
+        <button
+          type="button"
+          className="link danger-text"
+          onClick={() => {
+            void deleteStep(step.id).then(() => offerUndo('To-do deleted', () => restoreStep(step)))
+            onClose()
+          }}
+        >
+          Delete
+        </button>
+      ) : null}
+      <button type="button" className="primary wide" disabled={!text.trim()} onClick={() => void (step ? save() : keepNew())}>
+        {step ? 'Save' : 'Keep'}
+      </button>
+    </div>
   )
 
   return (
     <Dialog title={step ? 'To-do' : 'New to-do'} onClose={onClose} footer={footer}>
-      <label className="question-text" htmlFor={textId}>
+      <label className="visually-hidden" htmlFor={textId}>
         What will you do?
       </label>
-      <input id={textId} data-autofocus value={text} maxLength={200} autoCapitalize="sentences" placeholder="e.g. Walk 10 minutes" onChange={(e) => setText(e.target.value)} />
-      <label className="question-text" htmlFor={whenId}>
-        When? <span className="muted small">Optional</span>
-      </label>
-      <input id={whenId} value={when} maxLength={80} placeholder="e.g. after dinner" onChange={(e) => setWhen(e.target.value)} />
-      <p className="question-text" id={kindId}>
-        How often?
-      </p>
-      <div className="chip-row" role="group" aria-labelledby={kindId}>
-        {(['once', 'ongoing'] as const).map((k) => (
-          <button key={k} type="button" className="chip" aria-pressed={kind === k} onClick={() => setKind(k)}>
-            {KIND_LABELS[k]}
-          </button>
-        ))}
-      </div>
+      {/* A new one starts in its box; an old one opens on its rows, the keyboard down. */}
+      <input id={textId} data-autofocus={step ? undefined : true} value={text} maxLength={200} autoCapitalize="sentences" placeholder="What will you do?" onChange={(e) => setText(e.target.value)} />
 
-      <DayField value={due} onChange={setDue} />
+      <div className="field-rows">
+        <div className="field-row">
+          <label htmlFor={day.id}>Day</label>
+          {day.select}
+        </div>
+        {day.dateInput ? (
+          <div className="field-row">
+            <label htmlFor={day.dateId}>Date</label>
+            {day.dateInput}
+          </div>
+        ) : null}
+        <div className="field-row">
+          <label htmlFor={whenId}>When</label>
+          <input id={whenId} value={when} maxLength={80} placeholder="e.g. after dinner" onChange={(e) => setWhen(e.target.value)} />
+        </div>
+        <div className="field-row">
+          <label htmlFor={kindId}>Repeats</label>
+          <select id={kindId} value={kind} onChange={(e) => setKind(e.target.value as StepKind)}>
+            {(['once', 'ongoing'] as const).map((k) => (
+              <option key={k} value={k}>
+                {KIND_LABELS[k]}
+              </option>
+            ))}
+          </select>
+        </div>
+        {step && others.length ? (
+          <div className="field-row">
+            <label htmlFor={mergeId}>Merge into</label>
+            <select
+              id={mergeId}
+              value=""
+              onChange={(e) => {
+                if (!e.target.value) return
+                void mergeSteps(e.target.value, step.id)
+                onClose()
+              }}
+            >
+              <option value="">None</option>
+              {others.map((o) => (
+                <option key={o.id} value={o.id}>
+                  {stepLine(o)}
+                </option>
+              ))}
+            </select>
+          </div>
+        ) : null}
+      </div>
 
       {same ? (
         <div className="same-as" ref={revealOnMount}>
@@ -247,70 +299,23 @@ export function StepSheet({ step, steps, entries, onClose }: { step: Step | null
         </div>
       ) : null}
 
-      {step ? (
+      {step && !fromToday ? (
+        <div className="row top-gap">
+          <button
+            type="button"
+            onClick={() => {
+              void setStepStatus(step.id, step.status !== 'active' ? 'active' : step.kind === 'once' ? 'done' : 'stopped')
+              onClose()
+            }}
+          >
+            {step.status !== 'active' ? 'Take it up again' : step.kind === 'once' ? 'I did it' : 'Stop doing it'}
+          </button>
+        </div>
+      ) : null}
+      {step && step.entryIds.some((id) => entries.has(id)) ? (
         <>
-          {step.entryIds.some((id) => entries.has(id)) ? (
-            <>
-              <h3>From</h3>
-              <Evidence ids={step.entryIds} entries={entries} />
-            </>
-          ) : null}
-          <div className="row top-gap">
-            {step.status === 'active' ? (
-              <button
-                type="button"
-                onClick={() => {
-                  void setStepStatus(step.id, step.kind === 'once' ? 'done' : 'stopped')
-                  onClose()
-                }}
-              >
-                {step.kind === 'once' ? 'I did it' : 'Stop doing it'}
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => {
-                  void setStepStatus(step.id, 'active')
-                  onClose()
-                }}
-              >
-                Take it up again
-              </button>
-            )}
-            <button
-              type="button"
-              className="link danger-text"
-              onClick={() => {
-                void deleteStep(step.id).then(() => offerUndo('To-do deleted', () => restoreStep(step)))
-                onClose()
-              }}
-            >
-              Delete
-            </button>
-          </div>
-          {others.length ? (
-            <div className="top-gap">
-              <label className="muted small" htmlFor={mergeId}>
-                Says the same as another?
-              </label>
-              <select
-                id={mergeId}
-                value=""
-                onChange={(e) => {
-                  if (!e.target.value) return
-                  void mergeSteps(e.target.value, step.id)
-                  onClose()
-                }}
-              >
-                <option value="">Merge into…</option>
-                {others.map((o) => (
-                  <option key={o.id} value={o.id}>
-                    {stepLine(o)}
-                  </option>
-                ))}
-              </select>
-            </div>
-          ) : null}
+          <h3>From</h3>
+          <Evidence ids={step.entryIds} entries={entries} />
         </>
       ) : null}
     </Dialog>

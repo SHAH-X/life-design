@@ -152,25 +152,6 @@ test('R8, R9, R19: "Need a start?" lines up with the box and is a sage link; the
   expect(await page.locator('.notice.strip p').evaluate((el) => getComputedStyle(el).textWrap)).toMatch(/balance/)
 })
 
-test('R10, R11: the evening card: the moon sits in the title, a box is 52px and grows, the ⓘ follows the words', async ({ page }) => {
-  await page.goto('./#/today')
-  const card = page.locator('section.evening')
-  const first = card.locator('.question-row').first()
-  await expect(first.locator('.question-lead svg')).toHaveCount(1)
-  const boxes = card.locator('textarea')
-  for (const box of await boxes.all()) expect(Math.round((await box.boundingBox())!.height)).toBe(52)
-  const joy = boxes.first()
-  await joy.fill('one\ntwo\nthree\nfour')
-  expect((await joy.boundingBox())!.height).toBeGreaterThan(80)
-  // The ⓘ comes right after the question, not at the far edge.
-  const text = (await first.locator('.question-text').boundingBox())!
-  const info = (await first.locator('.info-button').boundingBox())!
-  expect(info.x - (text.x + text.width)).toBeLessThan(16)
-  // Even for a short question (what did it do to your energy) in an entry sheet.
-  const view = page.viewportSize()!
-  expect(info.x + info.width).toBeLessThan(view.width - 40)
-})
-
 // (Ask is a page under Logs since v0.39.0, with its "‹ Logs" above the title, like the pages under More.)
 test('R12: every page title starts at the same height (Today has its notice above it)', async ({ page }) => {
   const tops: Record<string, number> = {}
@@ -264,23 +245,6 @@ test('N2: a chip is centred: equal padding either side, the tick hung inside it,
   expect(look.tick).toBe('absolute')
   expect(parseFloat(look.left) - (look.tickLeft + look.tickWidth)).toBeGreaterThanOrEqual(4) // clear of the label by 4px
   expect(look.tickLeft).toBeGreaterThanOrEqual(6) // and not tucked into the chip's curve
-})
-
-test('N3: the evening card has one left edge: every line starts at the same x, and the moon is in the corner, clear of the border', async ({ page }) => {
-  await page.goto('./#/today')
-  const card = page.locator('section.evening')
-  const xs = {
-    joy: (await card.locator('.question-text').first().boundingBox())!.x,
-    box: (await card.locator('textarea').first().boundingBox())!.x,
-    second: (await card.locator('.question-text').nth(1).boundingBox())!.x,
-    start: Math.round((await card.getByRole('button', { name: 'Need a start?' }).boundingBox())!.x + 4),
-  }
-  expect(new Set(Object.values(xs).map(Math.round)).size, JSON.stringify(xs)).toBe(1)
-  const moon = (await card.locator('.question-lead').boundingBox())!
-  const edge = (await card.boundingBox())!
-  expect(edge.x + edge.width - (moon.x + moon.width)).toBeGreaterThanOrEqual(18) // as far from the right border as the box is
-  const text = (await card.locator('.question-text').first().boundingBox())!
-  expect(moon.x).toBeGreaterThan(text.x + text.width) // after the words, never over them
 })
 
 test('N4: a button is a pill, including Money’s wide one; a two-line action keeps a rounded card', async ({ page }) => {

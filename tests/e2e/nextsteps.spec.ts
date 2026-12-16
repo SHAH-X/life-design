@@ -20,7 +20,7 @@ async function keepStep(page: Page, writing: string, choice: string, words: stri
   const view = await write(page, writing)
   await view.getByRole('button', { name: choice }).click()
   await view.getByLabel('What exactly?').fill(words)
-  if (when) await view.getByLabel(/^When\?/).fill(when)
+  if (when) await view.getByLabel('When').fill(when)
   await view.getByRole('button', { name: 'Keep this' }).click()
   return view
 }
@@ -71,8 +71,8 @@ test('add one by hand, change it, merge two that say the same, and swipe to dele
   await page.getByRole('button', { name: '+ Add a to-do' }).click()
   let sheet = page.getByRole('dialog', { name: 'New to-do' })
   await sheet.getByLabel('What will you do?').fill('Read before bed')
-  await sheet.getByLabel(/^When\?/).fill('at 10pm')
-  await sheet.getByRole('button', { name: 'Ongoing' }).click()
+  await sheet.getByLabel('When').fill('at 10pm')
+  await sheet.getByLabel('Repeats').selectOption('ongoing')
   await sheet.getByRole('button', { name: 'Keep' }).click()
   const reading = page.getByRole('button', { name: /^At 10pm: Read before bed/ })
   await expect(reading).toContainText('Ongoing · added by you')

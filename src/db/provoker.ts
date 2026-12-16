@@ -31,8 +31,11 @@ export async function doneAlready(today: string, ask: Ask, database: LifeDesignD
   await change(database, (s) => settled(s, today, ask, true))
 }
 
-/** Writing that answers the question was finished: like "Done already" for a loop or step, a rest for a quiet area. */
-export const answered = (today: string, reply: ReplyTo, database: LifeDesignDB = defaultDb) =>
-  change(database, (s) => settled(s, today, { ...reply, kind: kindOf(reply), closable: !reply.id.startsWith('quiet:') }, true))
+/** Writing that answers the question was finished: like "Done already" for a loop or step, a rest for a quiet area.
+ *  A question you picked yourself by theme (`theme:…`, v0.68) isn't the provoker's: today's stays. */
+export async function answered(today: string, reply: ReplyTo, database: LifeDesignDB = defaultDb): Promise<void> {
+  if (reply.id.startsWith('theme:')) return
+  await change(database, (s) => settled(s, today, { ...reply, kind: kindOf(reply), closable: !reply.id.startsWith('quiet:') }, true))
+}
 
 const kindOf = (reply: ReplyTo): Ask['kind'] => (reply.id.startsWith('step:') ? 'step' : reply.id.startsWith('quiet:') ? 'quiet' : 'loop')

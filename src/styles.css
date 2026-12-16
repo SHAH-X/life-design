@@ -38,7 +38,7 @@
 
   /* Chart and energy colours (documented palette, validated with the dataviz checks): blue = gives energy, red =
      drains, aqua = engagement; blue/red stays distinguishable with colour blindness. The evening's pale sand
-     (evening card, small joys): text, muted text and links on it pass WCAG AA. */
+     (an earlier day's evening words, small joys): text, muted text and links on it pass WCAG AA. */
   --bg: #f6f4ef;
   --surface: #fffdf9;
   --text: #1f1e1c;
@@ -430,6 +430,22 @@ textarea {
 
 /* A select is drawn like any other input: iOS gave it its own small grey look (23px tall, 5px corners) until the
    native appearance was switched off and the arrow drawn here. */
+/* iOS draws a date box at its own width whatever `width` says, so it ran off the right of every sheet (v0.68, seen on
+   the owner's iPhone; desktop WebKit doesn't show it). Without the native look it keeps the width it's given; an empty
+   one would then collapse, and a date would sit in the middle. */
+input[type='date'] {
+  -webkit-appearance: none;
+  appearance: none;
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+}
+
+input[type='date']::-webkit-date-and-time-value {
+  min-height: 1.5em;
+  text-align: left;
+}
+
 select {
   -webkit-appearance: none;
   appearance: none;
@@ -1264,31 +1280,12 @@ button.entry-row:focus-visible {
 
 
 
-/* The evening card: small joy and the changing question */
-
+/* What was written on a day's evening card, before v0.68 asked nothing there. */
 .evening {
   margin-top: var(--space-6);
   background: var(--evening-bg);
   border-color: var(--evening-border);
   box-shadow: none;
-}
-
-.evening textarea {
-  background: var(--surface);
-}
-
-.question-lead {
-  position: absolute;
-  top: 50%;
-  right: 0;
-  display: flex;
-  color: var(--warn-text);
-  transform: translateY(-50%);
-}
-
-/* The moon sits at the end of its row, in the card's corner, with the room the words keep clear of it. */
-.question-row:has(.question-lead) {
-  padding-right: 28px;
 }
 
 .chip.static.joy {
@@ -1326,14 +1323,6 @@ button.entry-row:focus-visible {
 .field-foot .chip-row {
   flex-basis: 100%;
   margin: 0 0 8px;
-}
-
-.evening-field + .evening-field {
-  margin-top: 4px;
-}
-
-.evening .question {
-  margin-top: 0;
 }
 
 .save-status {
@@ -2008,6 +1997,63 @@ input[type='search'] {
 .footer-row > button.link {
   flex: 0 0 auto;
   padding: 0 12px;
+}
+
+/* The to-do add box (v0.68): the day choice and a round send button under one box. */
+.quick-add {
+  align-items: center;
+  justify-content: space-between;
+}
+
+.quick-add select {
+  width: auto;
+}
+
+.footer-row > button.send {
+  flex: 0 0 auto;
+  width: 52px;
+  height: 52px;
+  padding: 0;
+  border-radius: 50%;
+}
+
+/* A sheet's settings as short rows: the name, then its value at the right. */
+.field-rows {
+  margin-top: 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--field);
+}
+
+.field-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-left: 16px;
+}
+
+.field-row + .field-row {
+  border-top: 1px solid var(--border);
+}
+
+.field-row > label {
+  flex: 0 0 auto;
+}
+
+.field-rows .field-row > :is(input, select) {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background-color: transparent;
+  text-align: right;
+}
+
+.field-rows .field-row > select {
+  text-align-last: right;
+}
+
+.field-rows .field-row > input[type='date']::-webkit-date-and-time-value {
+  text-align: right;
 }
 
 /* A text box in a sheet never outgrows the room left above the keyboard (its header, footer and a label take
@@ -3384,6 +3430,27 @@ button.line-button:active {
 
 .todos .entry-list {
   margin: 6px 0 0;
+}
+
+/* One row on Today: ready-made questions by theme. */
+button.questions-open {
+  display: flex;
+  width: 100%;
+  min-height: 52px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: var(--space-6);
+  padding: 14px 20px;
+  text-align: left;
+}
+
+.question-list {
+  margin-top: 14px;
+}
+
+.question-list .entry-row {
+  min-height: 52px;
 }
 
 button.link.todo-add {

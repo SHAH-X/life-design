@@ -8,7 +8,7 @@ import { Dialog } from '../../ui/Dialog'
 import { Icon } from '../../ui/Icon'
 import { SwipeRow } from '../../ui/SwipeRow'
 import { StepSheet } from '../insights/NextSteps'
-import { DayField } from './DayField'
+import { useDayField } from './DayField'
 
 /** A second tap this soon after ticking is meant for the row that was there, not the one that moved into its place. */
 const TICK_REST_MS = 300
@@ -84,38 +84,75 @@ export function ToDos({ steps, today }: { steps: readonly Step[]; today: string 
       ) : null}
 
       {sheet === 'add' ? <AddSheet onClose={() => setSheet(null)} /> : null}
-      {sheet && sheet !== 'add' ? <StepSheet step={sheet} steps={steps} entries={new Map()} onClose={() => setSheet(null)} /> : null}
+      {sheet && sheet !== 'add' ? <StepSheet step={sheet} steps={steps} entries={new Map()} fromToday onClose={() => setSheet(null)} /> : null}
     </section>
   )
 }
 
-/** Type or dictate, one to-do a line, and a day for them if you like. */
+/**
+ * One box on the keyboard (v0.68, owner: the sheet "looks confusing"): type or dictate, send with the arrow or Return,
+ * and it stays open for the next one. A dictated "new line" still makes two.
+ */
 function AddSheet({ onClose }: { onClose: () => void }) {
   const textId = useId()
   const [text, setText] = useState('')
   const [due, setDue] = useState('')
+  const [added, setAdded] = useState('')
+  const day = useDayField(due, setDue)
   const saving = useRef(false)
+  const lines = splitToDos(text)
+
   const add = async () => {
-    if (saving.current) return
+    if (saving.current || lines.length === 0) return
     saving.current = true
-    await addToDos(text, due || undefined)
-    onClose()
+    // Emptied at once, so a second tap has nothing to send; put back if it couldn't be saved.
+    setText('')
+    try {
+      await addToDos(text, due || undefined)
+      setAdded(lines.length === 1 ? `Added: ${lines[0]}` : `Added ${lines.length} to-dos`)
+    } catch {
+      setText(text)
+    } finally {
+      saving.current = false
+    }
   }
+
   return (
     <Dialog
       title="Something to do"
       onClose={onClose}
       footer={
-        <button type="button" className="primary wide" disabled={splitToDos(text).length === 0} onClick={() => void add()}>
-          Add
-        </button>
+        <div className="footer-row quick-add">
+          {day.select}
+          <button type="button" className="primary send" aria-label="Add" disabled={lines.length === 0} onPointerDown={(e) => e.preventDefault()} onClick={() => void add()}>
+            <Icon name="arrow-up" />
+          </button>
+        </div>
       }
     >
-      <label className="question-text" htmlFor={textId}>
-        What needs doing? <span className="muted small">One a line</span>
+      <label className="visually-hidden" htmlFor={textId}>
+        What needs doing?
       </label>
-      <textarea id={textId} data-autofocus value={text} rows={4} maxLength={2000} autoCapitalize="sentences" placeholder="Dictating? Say “new line” between them." onChange={(e) => setText(e.target.value)} />
-      <DayField value={due} onChange={setDue} />
+      <textarea
+        id={textId}
+        data-autofocus
+        value={text}
+        rows={1}
+        maxLength={2000}
+        autoCapitalize="sentences"
+        enterKeyHint="send"
+        placeholder="What needs doing?"
+        onChange={(e) => setText(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing) return
+          e.preventDefault()
+          void add()
+        }}
+      />
+      {day.dateInput}
+      <p className="muted small added" role="status">
+        {added}
+      </p>
     </Dialog>
   )
 }

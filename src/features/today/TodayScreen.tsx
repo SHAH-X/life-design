@@ -6,15 +6,14 @@ import { db } from '../../db/db'
 import { loadSuggestions, NO_SUGGESTIONS } from '../../db/repo'
 import type { Entry } from '../../db/types'
 import { addDays, dayHeading, dayMonthLong, PART_ORDER } from '../../lib/dates'
-import { useTonight } from '../../prompts/useTonight'
 import { Loading } from '../../ui/Loading'
 import { SwipeRow } from '../../ui/SwipeRow'
 import { useEntryTitle } from '../areas/AreasProvider'
 import { EntryRow } from './EntryRow'
 import { EntrySheet, type EntrySheetState } from './EntrySheet'
 import { usePurposeSettings } from './usePurpose'
-import { EveningQuestion } from './EveningQuestion'
-import { SmallJoy } from './SmallJoy'
+import { EarlierEvening } from './EarlierEvening'
+import { Questions } from './Questions'
 import { useDeleteEntry } from './useDeleteEntry'
 import { useOwnWords } from './useOwnWords'
 import { Provoker } from './Provoker'
@@ -43,7 +42,7 @@ export function TodayScreen() {
   // Known before Today draws, so its quiet line never arrives late and pushes the box down (CLAUDE.md: nothing moves under the finger).
   const money = useMoneyNotice()
   const purpose = usePurposeSettings()
-  const tonight = useTonight(date)
+  const answers = useLiveQuery(() => db.answers.where('date').equals(date).toArray(), [date])
   const own = useOwnWords()
   const suggestions = useLiveQuery(() => loadSuggestions(), [], NO_SUGGESTIONS)
   const provoker = useProvoker(today)
@@ -57,7 +56,7 @@ export function TodayScreen() {
     nudge === undefined ||
     money === undefined ||
     purpose === undefined ||
-    tonight === undefined ||
+    answers === undefined ||
     own === undefined ||
     lastEntryDate === undefined ||
     provoker === undefined ||
@@ -122,10 +121,8 @@ export function TodayScreen() {
         )}
       </section>
 
-      <section className="card evening" aria-label="This evening">
-        <SmallJoy key={`joy:${date}`} date={date} saved={day?.smallJoy ?? ''} />
-        <EveningQuestion key={`q:${date}:${tonight.prompt.id}`} date={date} tonight={tonight} />
-      </section>
+      <Questions purpose={purpose.primary} goal={purpose.goal} onAnswer={(ask) => setSheet({ kind: 'free', date, ask })} />
+      <EarlierEvening day={day} answers={answers} />
 
       <EntrySheet state={sheet} onChange={setSheet} suggestions={suggestions} own={own} purpose={purpose} />
     </>

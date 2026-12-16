@@ -18,8 +18,10 @@ async function add(page: Page, lines: string, day?: 'Today' | 'Tomorrow') {
   const sheet = page.getByRole('dialog', { name: 'Something to do' })
   await expect(sheet.getByLabel(/^What needs doing/)).toBeFocused()
   await sheet.getByLabel(/^What needs doing/).fill(lines)
-  if (day) await sheet.getByRole('button', { name: day, exact: true }).click()
+  if (day) await sheet.getByLabel('Day').selectOption(day.toLowerCase())
   await sheet.getByRole('button', { name: 'Add', exact: true }).click()
+  await expect(sheet.getByLabel(/^What needs doing/)).toHaveValue('')
+  await sheet.getByRole('button', { name: 'Close' }).click()
   await expect(sheet).toHaveCount(0)
 }
 
@@ -54,23 +56,27 @@ test('tap one to give it a day or take it off; swipe to delete, with Undo', asyn
   const words = list(page).getByRole('button', { name: /^Renew the library card/ })
   await words.click()
   let sheet = page.getByRole('dialog', { name: 'To-do' })
-  await sheet.getByLabel('Or pick a date').fill(TODAY)
-  await expect(sheet.getByRole('button', { name: 'Today', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  // It opens on its rows, with no "I did it" (the circle does that) and no keyboard over them.
+  await expect(sheet.getByRole('button', { name: 'I did it' })).toHaveCount(0)
+  await expect(sheet.getByRole('textbox', { name: 'What will you do?' })).not.toBeFocused()
+  await sheet.getByLabel('Day').selectOption('date')
+  await sheet.getByLabel('Date', { exact: true }).fill(TODAY)
+  await expect(sheet.getByLabel('Date', { exact: true })).toHaveValue(TODAY)
   await expectCleanLayout(page, 'to-do sheet with a day')
   await sheet.getByRole('button', { name: 'Save' }).click()
   await expect(words).toContainText('Today')
 
-  // Tap the chosen day again to take it off.
+  // "Any day" takes it off.
   await words.click()
   sheet = page.getByRole('dialog', { name: 'To-do' })
-  await sheet.getByRole('button', { name: 'Today', exact: true }).click()
+  await sheet.getByLabel('Day').selectOption('any')
   await sheet.getByRole('button', { name: 'Save' }).click()
   await expect(words).toHaveText('Renew the library card')
 
   // A later day moves it off Today, to wait under All.
   await words.click()
   sheet = page.getByRole('dialog', { name: 'To-do' })
-  await sheet.getByRole('button', { name: 'Tomorrow' }).click()
+  await sheet.getByLabel('Day').selectOption('tomorrow')
   await sheet.getByRole('button', { name: 'Save' }).click()
   await expect(words).toHaveCount(0)
   await expect(list(page).getByRole('link', { name: 'All (1)' })).toBeVisible()
@@ -113,6 +119,28 @@ test('a ticked one stays crossed out until the day ends, and its circle brings i
   await page.goto('./#/insights/steps')
   await page.getByText('Finished (1)').click()
   await expect(page.getByRole('button', { name: /^Buy stamps/ })).toContainText('Done')
+})
+
+test('the add box stays open: send by Return or the arrow, one after another, each once', async ({ page }) => {
+  await list(page).getByRole('button', { name: '+ Something to do' }).click()
+  const sheet = page.getByRole('dialog', { name: 'Something to do' })
+  const box = sheet.getByLabel(/^What needs doing/)
+  const send = sheet.getByRole('button', { name: 'Add', exact: true })
+  await expect(send).toBeDisabled()
+
+  await box.fill('Buy stamps')
+  await box.press('Enter')
+  await expect(box).toHaveValue('')
+  await expect(box).toBeFocused()
+  await expect(sheet.getByRole('status')).toHaveText('Added: Buy stamps')
+
+  await box.fill('Post the parcel\nCall the dentist')
+  await send.dblclick()
+  await expect(sheet.getByRole('status')).toHaveText('Added 2 to-dos')
+  await expectCleanLayout(page, 'add box')
+
+  await sheet.getByRole('button', { name: 'Close' }).click()
+  await expect(list(page).locator('.todo-words')).toHaveCount(3)
 })
 
 test('another day has no to-do list: it is what to do now', async ({ page }) => {

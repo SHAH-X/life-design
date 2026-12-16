@@ -53,7 +53,7 @@ https://shah-x.github.io/life-design/. What the app does and why: `DECISIONS.md`
 - Every question explains itself in plain words ("Did it give you energy, or take it?", not "Energy"); every answer is worded. The deeper why sits behind ⓘ.
 - A question that replaces another under the finger ignores taps for 300 ms, its answers `aria-disabled` meanwhile. An e2e test taps twice.
 - New writing has no title, category or questions: Today's one box opens the writer (v0.15, owner). Never add a form, picker or required field to it.
-- The activity questions and their word lists never change, so days stay comparable (activities from before v0.15 keep them when a part is changed): tune weights in `feelings.ts`, not the words. Variety goes into the purpose and evening questions.
+- The activity questions and their word lists never change, so days stay comparable (activities from before v0.15 keep them when a part is changed): tune weights in `feelings.ts`, not the words. Variety goes into the purpose questions and "Questions to think about".
 - Every step after "What did you do?" can be skipped; a skip is recorded in `skipped`, never guessed.
 - To-dos (next steps, and those added on Today) live in one list (`steps`), never as buttons on an entry. Today shows one-off ones only (`toDosForToday`). `stepsForActivity` brings one back, `findLookAlike` joins look-alikes, and old next steps become steps through `stepsFromIntentions` only.
 - Purpose questions are helpers above one writing box, never fields to fill.
@@ -65,7 +65,7 @@ https://shah-x.github.io/life-design/. What the app does and why: `DECISIONS.md`
 
 ## Words and clutter
 - A screen is a title, its questions or content, and one main action. No help paragraphs: ⓘ or a collapsed section instead. A status is one short line; Today shows at most one notice. Settings live on their own pages.
-- Word budgets: `tests/e2e/word-budget.spec.ts` runs at a fixed date on purpose (the evening question changes daily). Raise a budget only with the owner's OK; a new main screen gets one.
+- Word budgets: `tests/e2e/word-budget.spec.ts` runs at a fixed date on purpose (what Today shows depends on the date). Raise a budget only with the owner's OK; a new main screen gets one.
 
 ## Charts (dataviz skill rules)
 - Light only: every colour once in `:root` in `styles.css`; `tests/unit/palette.test.ts` fails if a dark colour, `light-dark()` or a dark media query comes back. Don't design, test or screenshot a dark look.

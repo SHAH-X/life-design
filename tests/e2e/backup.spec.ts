@@ -2,7 +2,7 @@ import { readFile, writeFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { expect, type Page, type TestInfo, test } from '@playwright/test'
 import { BACKUP_SCHEMA_VERSION } from '../../src/db/backup'
-import { addEntry, captureBox, entryButton, eveningQuestion, smallJoy, useDownloadsInsteadOfShareSheet } from './helpers'
+import { addEntry, addEveningWords, captureBox, entryButton, eveningWords, useDownloadsInsteadOfShareSheet } from './helpers'
 
 // Fictional example data.
 const V1_FIXTURE = fileURLToPath(new URL('../fixtures/v1-backup.json', import.meta.url))
@@ -51,10 +51,7 @@ test('back up, delete everything, then restore it all', async ({ page }, testInf
   await page.goto('./#/today')
   await addEntry(page, { activity: 'Choir rehearsal', during: ['Absorbed', 'Time flew'], energy: 'It gave me energy', writing: 'The new piece finally clicked' })
   await addEntry(page, { activity: 'Tax paperwork', during: ['Bored'], energy: 'It used up my energy', after: ['Tired'] })
-  await smallJoy(page).fill('A neighbour waved')
-  await expect(page.locator('section.evening .evening-field').first().getByText('Saved')).toBeVisible()
-  await eveningQuestion(page).locator('textarea').fill('Singing with others lifts me')
-  await expect(eveningQuestion(page).getByText('Saved')).toBeVisible()
+  await addEveningWords(page, 'A neighbour waved', 'Singing with others lifts me')
 
   const file = await backUp(page, testInfo)
   const backup = JSON.parse(await readFile(file, 'utf8'))
@@ -83,8 +80,8 @@ test('back up, delete everything, then restore it all', async ({ page }, testInf
   await page.goto('./#/today')
   await expect(entryButton(page, 'Choir rehearsal')).toContainText('The new piece finally clicked')
   await expect(entryButton(page, 'Tax paperwork')).toBeVisible()
-  await expect(smallJoy(page)).toHaveValue('A neighbour waved')
-  await expect(eveningQuestion(page).locator('textarea')).toHaveValue('Singing with others lifts me')
+  await expect(eveningWords(page)).toContainText('A neighbour waved')
+  await expect(eveningWords(page)).toContainText('Singing with others lifts me')
 
   // Restoring the same file again adds nothing.
   const again = await openRestore(page, file)

@@ -13,7 +13,6 @@ import {
   openPart,
   showKeyboard,
   sheetSettled,
-  smallJoy,
   writeEntry,
 } from './helpers'
 import { daysFrom, restoreSeed } from './seed'
@@ -24,7 +23,7 @@ test.beforeEach(async ({ page }) => {
   await page.goto('./#/today')
 })
 
-test('one box: write anything, with no title, category or questions; it reads back and stays; a small joy saves', async ({ page }) => {
+test('one box: write anything, with no title, category or questions; it reads back and stays', async ({ page }) => {
   await expect(page.getByRole('button', { name: '+ Reflect on an activity' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Write freely' })).toHaveCount(0)
   await captureBox(page).click()
@@ -39,10 +38,7 @@ test('one box: write anything, with no title, category or questions; it reads ba
   await closeSaved(page, 'Free writing')
   await expect(entryButton(page, 'Free writing')).toContainText('Quarterly numbers due Friday.')
 
-  await smallJoy(page).fill('Sun on the balcony at breakfast')
-  await expect(page.locator('section.evening .evening-field').first().getByText('Saved')).toBeVisible()
   await page.reload()
-  await expect(smallJoy(page)).toHaveValue('Sun on the balcony at breakfast')
   await expect(entryButton(page, 'Free writing')).toBeVisible()
 })
 
@@ -453,7 +449,7 @@ test('the install notice is a 48px glass strip with a sage dot', async ({ page }
   expect((await strip.boundingBox())!.height).toBeGreaterThanOrEqual(48)
 })
 
-test('an entry row is 72px with a 3x28 edge inset 4px: blue, red, or a plain line for free writing; the evening card is 32px below', async ({ page }) => {
+test('an entry row is 72px with a 3x28 edge inset 4px: blue, red, or a plain line for free writing; the questions button is 32px below', async ({ page }) => {
   await addEntries(page, [
     { activity: 'Walk', during: ['Absorbed'], energy: 'It gave me energy', after: ['Happy'] },
     { activity: 'Meeting', during: ['Distracted'], energy: 'It used up my energy', after: ['Frustrated'] },
@@ -470,6 +466,6 @@ test('an entry row is 72px with a 3x28 edge inset 4px: blue, red, or a plain lin
   expect((await edge('Meeting')).bg).toBe('rgb(227, 73, 72)')
   expect((await edge('Free writing')).bg).toBe('rgb(228, 225, 216)')
   const list = (await page.locator('main .entry-list').boundingBox())!
-  const evening = (await page.locator('section.evening').boundingBox())!
-  expect(Math.round(evening.y - (list.y + list.height))).toBe(32)
+  const questions = (await page.getByRole('button', { name: 'Questions to think about' }).boundingBox())!
+  expect(Math.round(questions.y - (list.y + list.height))).toBe(32)
 })

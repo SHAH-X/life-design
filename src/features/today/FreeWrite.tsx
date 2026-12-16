@@ -2,10 +2,9 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { db } from '../../db/db'
 import { answered } from '../../db/provoker'
 import { deletePhotos, freeWriting, saveEntry, savePhoto } from '../../db/repo'
-import type { Entry, PhotoRef } from '../../db/types'
+import type { Entry, PhotoRef, ReplyTo } from '../../db/types'
 import { partOfDay, toDateKey } from '../../lib/dates'
 import { PhotoError, shrinkPhoto } from '../../lib/photo'
-import type { Ask } from '../../prompts/provoke'
 import { eveningStarters } from '../../prompts/starters'
 import { Dialog } from '../../ui/Dialog'
 import { Question } from '../../ui/Question'
@@ -28,11 +27,11 @@ interface Shot {
 
 /**
  * Write freely: one blank page, no questions. Openers are there if wanted, never in the way. Saved as a draft
- * as you write, so closing never loses anything. With `ask` (Today's question from your writing, v0.16) the page asks
- * it instead, and the writing keeps it; finishing it settles the question. Photos (v0.16) can be added, or be all
+ * as you write, so closing never loses anything. With `ask` (a question from your writing, v0.16, or one picked by
+ * theme, v0.68) the page asks it instead, and the writing keeps it; finishing it settles the question. Photos (v0.16) can be added, or be all
  * there is: each is shrunk on the phone and saved with the draft.
  */
-export function FreeWrite(props: { date: string; draft?: Entry; ask?: Ask; onClose: () => void; onSaved?: (entry: Entry) => void }) {
+export function FreeWrite(props: { date: string; draft?: Entry; ask?: ReplyTo; onClose: () => void; onSaved?: (entry: Entry) => void }) {
   const { date, draft, ask, onClose, onSaved } = props
   const replyTo = ask ? { id: ask.id, question: ask.question } : (draft?.replyTo ?? null)
   const id = useId()

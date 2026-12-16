@@ -1,7 +1,6 @@
 import type { Suggestions } from '../../db/repo'
-import type { Entry } from '../../db/types'
+import type { Entry, ReplyTo } from '../../db/types'
 import type { OwnWord } from '../../domain/feelings'
-import type { Ask } from '../../prompts/provoke'
 import { EntryEdit, type EntryPart } from './EntryEdit'
 import { EntryFlow } from './EntryFlow'
 import { EntryView } from './EntryView'
@@ -11,8 +10,8 @@ import type { PurposeSettings } from './usePurpose'
 
 /** Which entry sheet is open, on Today or in Logs. */
 export type EntrySheetState =
-  /** Writing; `ask`: answering Today's question from your writing. */
-  | { kind: 'free'; date: string; ask?: Ask }
+  /** Writing; `ask`: the question being answered (from your writing, or picked by theme). */
+  | { kind: 'free'; date: string; ask?: ReplyTo }
   /** An entry you tapped: an unfinished one carries on; a finished one opens to read (fresh: just saved). */
   | { kind: 'open'; entry: Entry; fresh?: boolean }
   /** One part of a finished entry, changed on its own; back to the entry after. */

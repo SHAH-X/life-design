@@ -149,11 +149,29 @@ export async function openPart(page: Page, title: string, part: string) {
   return page.getByRole('dialog', { name: title })
 }
 
-/** The small joy box on Today. */
-export const smallJoy = (page: Page) => page.getByLabel('Small joy of the day?')
+/**
+ * A day's small joy and evening answer as the phone saved them before v0.68, when Today asked for them: restored from
+ * a backup, then back to the page the test was on. Today shows them to read (the "That evening" card).
+ */
+export async function addEveningWords(page: Page, smallJoy: string, answer?: string) {
+  const back = page.url()
+  // The page's own clock: a test may have fixed it.
+  const at = await page.evaluate(() => Date.now())
+  const date = dateKey(0, new Date(at))
+  await restoreBackup(page, join(tmpdir(), `life-design-e2e-${randomUUID()}.json`), {
+    app: 'life-design',
+    kind: 'backup',
+    schemaVersion: 7,
+    exportedAt: new Date(at).toISOString(),
+    data: {
+      days: [{ date, smallJoy, createdAt: at, updatedAt: at }],
+      answers: answer ? [{ id: `answer-${randomUUID()}`, date, promptId: 'know-1', purpose: 'know', question: 'When did you feel most like yourself today?', text: answer, createdAt: at, updatedAt: at }] : [],
+    },
+  })
+  await page.goto(back)
+}
 
-/** The evening question's box and its save status on Today (its wording changes daily). */
-export const eveningQuestion = (page: Page) => page.locator('section.evening .evening-field').nth(1)
+export const eveningWords = (page: Page) => page.getByRole('region', { name: 'That evening' })
 
 export function entryButton(page: Page, activity: string) {
   return page.getByRole('button', { name: new RegExp(`^${activity}`) })

@@ -260,9 +260,10 @@ export interface Photo {
   updatedAt: number
 }
 
-/** A question the app asked from your own writing (src/prompts/provoke.ts), kept with the writing that answers it. */
+/** A question the writing answers, kept with it: one asked from your own writing (src/prompts/provoke.ts), or one you
+ *  picked by theme (src/prompts/bank.ts). */
 export interface ReplyTo {
-  /** What it asked about: `loop:<loop id>`, `step:<step id>` or `quiet:<area id>`. */
+  /** What it asked about: `loop:<loop id>`, `step:<step id>`, `quiet:<area id>` or `theme:<question id>`. */
   id: string
   question: string
 }

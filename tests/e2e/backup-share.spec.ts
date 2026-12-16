@@ -1,6 +1,6 @@
 import { writeFile } from 'node:fs/promises'
 import { expect, test } from '@playwright/test'
-import { addEntry, captureShareSheet, sharedFile, smallJoy } from './helpers'
+import { addEntry, addEveningWords, captureShareSheet, sharedFile } from './helpers'
 
 // The iPhone path: the backup leaves through the share sheet ("Save to Files"), with a password and with the
 // characters an iPhone keyboard produces (emoji, curly quotes, dashes). Fictional example data.
@@ -14,8 +14,7 @@ test('a password-protected backup saved through the share sheet restores, emoji 
     after: ['Proud'],
     writing: 'Talked for hours… felt great 🙌',
   })
-  await smallJoy(page).fill('Sunset 🌅 over the river · 日本語')
-  await expect(page.locator('section.evening .evening-field').first().getByText('Saved')).toBeVisible()
+  await addEveningWords(page, 'Sunset 🌅 over the river · 日本語')
 
   await page.goto('./#/more/backup')
   await page.getByRole('button', { name: 'Back up now' }).click()

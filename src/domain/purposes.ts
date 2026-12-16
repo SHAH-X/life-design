@@ -2,7 +2,7 @@
 // few questions at a time, and gentle with hard times: nothing pushes for a lesson (Pennebaker; "What? So what?
 // Now what?" for the rest).
 import type { EnergyEffect, Purpose } from '../db/types'
-import { midSentence } from '../prompts/patterns'
+import { midSentence } from '../prompts/bank'
 import { HARD_FEELINGS } from './feelings'
 
 export const PURPOSE_KEYS: readonly Purpose[] = ['know', 'grow', 'learn', 'goal', 'calm', 'joy', 'free']
@@ -111,7 +111,7 @@ export const purposeInfo = (purpose: Purpose) => INFO[purpose]
 
 /** What choosing a purpose changes (More → Your purpose, behind ⓘ). */
 export const PURPOSE_EFFECT =
-  'It picks the questions shown above the box when you write about an activity, and the evening question on Today. Your answer to its follow-up shows with those questions. Each entry can still use another purpose.'
+  'It picks the theme that “Questions to think about” on Today opens on, and the questions shown above the box when you change an activity entry, with your answer to its follow-up.'
 
 /** What the entry said so far, so the questions can fit it. `turn` moves the starting question from entry to entry. */
 export interface QuestionContext {

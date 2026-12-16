@@ -14,22 +14,15 @@ interface Props {
   /** Extra controls at the end of the question's line, e.g. a refresh icon; the ⓘ comes right after the words. */
   actions?: ReactNode
   headingRef?: Ref<HTMLHeadingElement>
-  /** A small icon before the words (the evening card's moon). */
-  lead?: ReactNode
 }
 
-export function Question({ children, as = 'h2', id, htmlFor, info, infoLabel = 'What does this mean?', actions, headingRef, lead }: Props) {
+export function Question({ children, as = 'h2', id, htmlFor, info, infoLabel = 'What does this mean?', actions, headingRef }: Props) {
   const [open, setOpen] = useState(false)
   const panelId = useId()
 
   return (
     <div className="question">
       <div className="question-row">
-        {lead ? (
-          <span className="question-lead" aria-hidden="true">
-            {lead}
-          </span>
-        ) : null}
         {as === 'label' ? (
           <label className="question-text" id={id} htmlFor={htmlFor}>
             {children}

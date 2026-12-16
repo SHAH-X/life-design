@@ -1,6 +1,6 @@
-// The evening questions. Each purpose draws on a practice with research behind it; "{goal}" is replaced
-// by the goal set in More → Evening question. Keep them short, plain, and ending in a question mark.
-import type { Purpose } from '../db/types'
+// "Questions to think about" on Today, by theme. Each theme draws on a practice with research behind it; "{goal}" is
+// replaced by the goal set in More → Your purpose. Keep them short, plain, and ending in a question mark.
+import type { Purpose, ReplyTo } from '../db/types'
 
 export interface BankPrompt {
   id: string
@@ -77,6 +77,15 @@ export const BANK: readonly BankPrompt[] = [
   { id: 'joy-5', purpose: 'joy', text: 'What did you enjoy today that you might usually rush past?' },
 ]
 
-export function promptsFor(purpose: Purpose): BankPrompt[] {
-  return BANK.filter((p) => p.purpose === purpose)
+/** The themes on offer: every purpose that has questions (Write freely has none). */
+export const THEMES = ['know', 'calm', 'grow', 'goal', 'learn', 'joy'] as const
+export type Theme = (typeof THEMES)[number]
+
+/** "Deep work" reads "deep work" mid-sentence; "AI course" stays as it is. */
+export const midSentence = (label: string) => (/^[A-Z][a-z]/.test(label) ? label.charAt(0).toLowerCase() + label.slice(1) : label)
+
+/** A theme's questions as the writer asks them: the writing keeps the question it answers. */
+export function questionsFor(theme: Theme, goal: string): ReplyTo[] {
+  const named = goal.trim() ? midSentence(goal.trim()) : 'your goal'
+  return BANK.filter((p) => p.purpose === theme).map((p) => ({ id: `theme:${p.id}`, question: p.text.replace('{goal}', named) }))
 }
