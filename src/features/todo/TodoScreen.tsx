@@ -66,7 +66,8 @@ function Board({ steps: every, sorts, entries, lists, bought, today }: { steps: 
   const fresh = working.filter((s) => !isStale(s, now))
   const open = openInOrder(fresh, today)
   const ongoing = fresh.filter((s) => s.kind === 'ongoing').sort(byRecent)
-  const done = steps.filter((s) => s.status !== 'active').sort((a, b) => (b.finishedAt ?? 0) - (a.finishedAt ?? 0))
+  // A ticked grocery isn't a thing done: it's offered again under Suggestions, and Undo covers a slip (owner).
+  const done = steps.filter((s) => s.status !== 'active' && s.list !== SHOPPING).sort((a, b) => (b.finishedAt ?? 0) - (a.finishedAt ?? 0))
   const pairs = lookAlikePairs(working)
   const onList = every.filter((s) => s.status === 'active' && s.list === SHOPPING).map((s) => s.text)
 

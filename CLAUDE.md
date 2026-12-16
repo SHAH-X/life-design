@@ -55,7 +55,7 @@ https://shah-x.github.io/life-design/. What the app does and why: `DECISIONS.md`
 - New writing has no title, category or questions: Today's one box opens the writer (v0.15, owner). Never add a form, picker or required field to it.
 - The activity questions and their word lists never change, so days stay comparable (activities from before v0.15 keep them when a part is changed): tune weights in `feelings.ts`, not the words. Variety goes into the purpose questions and "Questions to think about".
 - Every step after "What did you do?" can be skipped; a skip is recorded in `skipped`, never guessed.
-- To-dos (next steps, and those added on the To do tab, `src/features/todo/`) live in one list (`steps`, split by `list` into lists the owner names; Shopping never goes to a review, the provoker or Insights' card; only its names go to AI, on a tap of "Sort with AI"), never as buttons on an entry. Today shows only their count (`toDoCount`). `stepsForActivity` brings one back, `findLookAlike` joins look-alikes, and old next steps become steps through `stepsFromIntentions` only.
+- To-dos (next steps, and those added on the To do tab, `src/features/todo/`) live in one list (`steps`, split by `list` into lists the owner names; Shopping never goes to a review, the provoker or Insights' card; only its names go to AI, on a tap of "Sort with AI"), never as buttons on an entry. Today shows up to three of them, to tick off there (`todayToDos`, `TodayToDos.tsx`, v0.72, owner). `stepsForActivity` brings one back, `findLookAlike` joins look-alikes, and old next steps become steps through `stepsFromIntentions` only.
 - Purpose questions are helpers above one writing box, never fields to fill.
 
 ## No ratings (owner: "I don't want any rating to be given")

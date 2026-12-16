@@ -1,6 +1,4 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { hashFor } from '../../lib/route'
-import { toDoCount } from '../../domain/steps'
 import { useEffect, useState } from 'react'
 import { Notices, useExportNudge, useMoneyNotice } from '../../app/Notices'
 import { isBackAfterBreak } from '../../app/welcome'
@@ -11,6 +9,7 @@ import { addDays, dayHeading, dayMonthLong, PART_ORDER } from '../../lib/dates'
 import { Loading } from '../../ui/Loading'
 import { SwipeRow } from '../../ui/SwipeRow'
 import { useEntryTitle } from '../areas/AreasProvider'
+import { TodayToDos } from '../todo/TodayToDos'
 import { EntryRow } from './EntryRow'
 import { EntrySheet, type EntrySheetState } from './EntrySheet'
 import { usePurposeSettings } from './usePurpose'
@@ -66,7 +65,6 @@ export function TodayScreen() {
     return <Loading />
   }
   const sorted = [...entries].sort(byTimeOfDay)
-  const toDos = toDoCount(steps, today)
   // After a few days away: no counts or streaks, just a way back in.
   const welcomeBack = isToday && sorted.length === 0 && isBackAfterBreak(lastEntryDate, today)
 
@@ -109,13 +107,7 @@ export function TodayScreen() {
           </span>
           <span className="capture-mark" aria-hidden="true"><Icon name="pen" size={20} /></span>
         </button>
-        {/* One line to the list, which has its own tab (v0.70, owner). */}
-        {isToday && toDos ? (
-          <a className="todo-link" href={hashFor('todo')}>
-            {toDos} to do
-            <Icon name="chevron-right" size={16} />
-          </a>
-        ) : null}
+        {isToday ? <TodayToDos steps={steps} today={today} /> : null}
         {sorted.length === 0 ? null : (
           <ul className="entry-list">
             {sorted.map((entry) => (

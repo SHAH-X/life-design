@@ -3469,19 +3469,33 @@ button.line-button:active {
   background: var(--viz-hover);
 }
 
-/* Today's one line to the to-do list. */
-.todo-link {
+/* Today's to-dos: one card, slim rows, the way to the tab at its foot. */
+.today-todos {
+  overflow: hidden;
+  margin: 0 0 var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  box-shadow: var(--list-shadow);
+}
+
+.today-todos ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.today-todos li {
+  border-bottom: 1px solid var(--border);
+}
+
+.today-todos-all {
   display: flex;
   min-height: 52px;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  margin: 0 0 var(--space-4);
   padding: 0 20px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  background: var(--surface);
-  box-shadow: var(--list-shadow);
   color: var(--text);
   font-weight: 500;
   text-decoration: none;
@@ -3673,7 +3687,17 @@ button.questions-open {
   gap: 12px;
   margin-top: var(--space-6);
   padding: 14px 20px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  box-shadow: var(--list-shadow);
   text-align: left;
+  font-weight: 500;
+}
+
+/* Right under the to-dos, the two cards sit as close as the box and the first one. */
+section:has(> .today-todos:last-child) + button.questions-open {
+  margin-top: var(--space-4);
 }
 
 .question-list {

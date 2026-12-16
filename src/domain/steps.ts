@@ -163,9 +163,15 @@ export function openInOrder(steps: readonly Step[], today: string): Step[] {
   return open.sort((a, b) => day(a) - day(b) || (a.due ?? '').localeCompare(b.due ?? '') || b.createdAt - a.createdAt)
 }
 
-/** How many Today's line says: one-offs that could be done today. What to buy is counted on its own list. */
-export function toDoCount(steps: readonly Step[], today: string): number {
-  return openInOrder(steps, today).filter((s) => s.list !== SHOPPING && !(s.due && s.due > today)).length
+/**
+ * Today's to-dos, as the To do tab orders them: High, Medium, Low, then the rest. A later day, one not touched lately
+ * and what to buy stay on the tab.
+ */
+export function todayToDos(steps: readonly Step[], today: string, now: number): Step[] {
+  const rank = (s: Step) => (s.priority ? PRIORITIES.findIndex((p) => p.value === s.priority) : PRIORITIES.length)
+  return openInOrder(steps, today)
+    .filter((s) => s.list !== SHOPPING && !(s.due && s.due > today) && !isStale(s, now))
+    .sort((a, b) => rank(a) - rank(b))
 }
 
 export function dayLabel(due: string, today: string): string {

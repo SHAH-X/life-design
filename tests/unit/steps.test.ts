@@ -12,7 +12,7 @@ import {
   stepLine,
   stepsForActivity,
   stepsFromIntentions,
-  openInOrder, toDoCount,
+  openInOrder, todayToDos,
 } from '../../src/domain/steps'
 
 // Next steps you can manage (v0.11). Fictional example data.
@@ -135,14 +135,27 @@ describe('openInOrder: due ones first, then no day, then later', () => {
       step('Due Monday', { due: '2026-12-14', createdAt: 5 }),
     ]
     expect(openInOrder(steps, TODAY).map((s) => s.text)).toEqual(['Due Monday', 'Due today', 'No day, newer', 'No day, older', 'Next week'])
-    // Today's line counts what could be done today.
-    expect(toDoCount(steps, TODAY)).toBe(4)
   })
 
-  it('leaves out ongoing, done and stopped ones, and what to buy from the count', () => {
+  it('leaves out ongoing, done and stopped ones, and what to buy from Today', () => {
     const steps = [step('Walk each evening', { kind: 'ongoing' }), step('Posted it', { status: 'done' }), step('Let it go', { status: 'stopped' })]
     expect(openInOrder(steps, TODAY)).toEqual([])
-    expect(toDoCount([step('Oat drink', { list: 'shopping' })], TODAY)).toBe(0)
+    expect(todayToDos([step('Oat drink', { list: 'shopping' })], TODAY, Date.parse(TODAY))).toEqual([])
+  })
+
+  it('gives Today what could be done today, High first, and leaves out later days and ones not touched lately', () => {
+    const now = new Date(2026, 11, 16, 12).getTime()
+    const at = { updatedAt: now }
+    const steps = [
+      step('Plain, older', { ...at, createdAt: 1 }),
+      step('Low', { ...at, priority: 'low' }),
+      step('Next week', { ...at, due: '2026-12-23', priority: 'high' }),
+      step('High', { ...at, priority: 'high' }),
+      step('Plain, due', { ...at, due: TODAY }),
+      step('Medium', { ...at, priority: 'medium' }),
+      step('Forgotten', { updatedAt: now - (STALE_DAYS + 1) * DAY }),
+    ]
+    expect(todayToDos(steps, TODAY, now).map((s) => s.text)).toEqual(['High', 'Medium', 'Low', 'Plain, due', 'Plain, older'])
   })
 })
 

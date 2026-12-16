@@ -150,17 +150,39 @@ test('tap one to give it a day or take it off; swipe to delete, with Undo', asyn
   await expect(words).toBeVisible()
 })
 
-test('Today says how many there are to do, and leads to them; a later day is not counted', async ({ page }) => {
-  await add(page, 'Buy stamps\nCall the dentist')
+test('Today shows up to three to-dos, most urgent first, to tick off or open there', async ({ page }) => {
   await add(page, 'Water the plants', { day: 'Tomorrow' })
+  await add(page, 'Sort the bookshelf\nBuy stamps\nPost the parcel')
+  await add(page, 'Call the dentist', { priority: 'High' })
   await page.goto('./#/today')
   await expect(captureBox(page)).toBeVisible()
-  const link = page.getByRole('link', { name: '2 to do' })
+  const card = page.getByRole('region', { name: 'To do' })
+  const words = card.locator('.todo-text')
+  // Four could be done today: three show, the High one first; tomorrow's doesn't count.
+  await expect(words).toHaveCount(3)
+  await expect(words.first()).toHaveText('Call the dentist')
+  await expect(card.getByRole('link', { name: 'All 4 to-dos' })).toBeVisible()
   await expectCleanLayout(page, 'today with things to do')
+
+  // Ticked here: gone, the next moves up, and Undo brings it back.
+  await card.getByRole('button', { name: 'Tick off Call the dentist' }).click()
+  await expect(card.getByText('Call the dentist')).toHaveCount(0)
+  await expect(words).toHaveCount(3)
+  await expect(card.getByRole('link', { name: 'All to-dos' })).toBeVisible()
+  await page.getByRole('button', { name: 'Undo' }).click()
+  await expect(words.first()).toHaveText('Call the dentist')
+
+  // Its words open the same sheet as on the To do tab.
+  await card.getByRole('button', { name: 'Call the dentist', exact: true }).click()
+  const sheet = page.getByRole('dialog')
+  await expect(sheet.getByLabel('Priority')).toHaveValue('high')
+  await sheet.getByRole('button', { name: 'Close' }).click()
+
+  // Another day has none of it; the last line leads to the tab.
   await page.getByRole('button', { name: 'Previous day' }).click()
-  await expect(link).toHaveCount(0)
+  await expect(card).toHaveCount(0)
   await page.getByRole('button', { name: 'Next day' }).click()
-  await link.click()
+  await card.getByRole('link', { name: 'All 4 to-dos' }).click()
   await expect(page).toHaveURL(/#\/todo$/)
-  await expect(open(page)).toHaveCount(3)
+  await expect(open(page)).toHaveCount(5)
 })

@@ -197,6 +197,26 @@ test('Shopping is crossed off by aisle, and under All it is one card', async ({ 
   await expect(tab(page, 'Shopping')).toHaveAttribute('aria-pressed', 'true')
 })
 
+test('a ticked grocery is under no Done list; a ticked to-do is', async ({ page }) => {
+  await add(page, 'Ring the plumber')
+  await tab(page, 'Shopping').click()
+  await add(page, 'Bananas\nRice')
+  await page.getByRole('button', { name: 'Tick off Bananas' }).click()
+  await expect(shown(page)).toHaveText(['Rice'])
+  await expect(page.getByText(/^Done \(/)).toHaveCount(0)
+  // A slip is taken back with Undo.
+  await page.getByRole('button', { name: 'Undo' }).click()
+  await expect(shown(page)).toHaveCount(2)
+  await page.waitForTimeout(350)
+  await page.getByRole('button', { name: 'Tick off Bananas' }).click()
+
+  await tab(page, 'All').click()
+  await expect(page.getByText(/^Done \(/)).toHaveCount(0)
+  await page.waitForTimeout(350)
+  await page.getByRole('button', { name: 'Tick off Ring the plumber' }).click()
+  await expect(page.getByText('Done (1)')).toBeVisible()
+})
+
 test('Sort with AI sends only the names the phone can’t place, and groups them', async ({ page }) => {
   const sent: string[] = []
   await page.route('https://api.groq.com/**', async (route) => {
