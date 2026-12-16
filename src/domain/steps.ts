@@ -6,6 +6,7 @@
 import type { IntentionKind, Step, StepKind, StepStatus } from '../db/types'
 import { addDays, shortDay, toDateKey } from '../lib/dates'
 import { intentionLabel } from './intentions'
+import { SHOPPING } from './todoLists'
 
 /** "Do it again" and "Make time for…" carry on; trying something or exploring a question is done once. */
 export function kindFor(kind: IntentionKind): StepKind {
@@ -86,7 +87,8 @@ export function findLookAlike(text: string, steps: readonly Step[]): Step | unde
 
 /** Pairs of steps you're working on that look alike, each step in one pair at most. */
 export function lookAlikePairs(steps: readonly Step[]): [Step, Step][] {
-  const active = steps.filter((s) => s.status === 'active')
+  // On a shopping list, one saying all another does ("Milk", "Oat milk") is two things to buy.
+  const active = steps.filter((s) => s.status === 'active' && s.list !== SHOPPING)
   const pairs: [Step, Step][] = []
   const used = new Set<string>()
   for (const [i, a] of active.entries()) {
@@ -140,15 +142,19 @@ export const TODAY_LIMIT = 3
  * What Today shows: up to three one-off to-dos, those due today or earlier first (the oldest day first), then those
  * with no day (the newest first). Later days wait in the whole list. `total` counts every one-off still to do.
  * `done` is every one-off ticked today, the last ticked first: they stay, crossed out, until the day ends.
+ * With a list chosen (v0.69), only its to-dos, and every one of them: later days come last.
  */
-export function toDosForToday(steps: readonly Step[], today: string): { shown: Step[]; done: Step[]; total: number } {
-  const open = steps.filter((s) => s.status === 'active' && s.kind === 'once')
+export function toDosForToday(steps: readonly Step[], today: string, list?: string): { shown: Step[]; done: Step[]; total: number } {
+  const inList = list === undefined ? steps : steps.filter((s) => s.list === list)
+  const open = inList.filter((s) => s.status === 'active' && s.kind === 'once')
   const due = open.filter((s) => s.due && s.due <= today).sort((a, b) => a.due!.localeCompare(b.due!) || b.createdAt - a.createdAt)
   const anyDay = open.filter((s) => !s.due).sort((a, b) => b.createdAt - a.createdAt)
-  const done = steps
+  const done = inList
     .filter((s) => s.status === 'done' && s.kind === 'once' && s.finishedAt !== null && toDateKey(new Date(s.finishedAt)) === today)
     .sort((a, b) => b.finishedAt! - a.finishedAt!)
-  return { shown: [...due, ...anyDay].slice(0, TODAY_LIMIT), done, total: open.length }
+  if (list === undefined) return { shown: [...due, ...anyDay].slice(0, TODAY_LIMIT), done, total: open.length }
+  const later = open.filter((s) => s.due && s.due > today).sort((a, b) => a.due!.localeCompare(b.due!) || b.createdAt - a.createdAt)
+  return { shown: [...due, ...anyDay, ...later], done, total: open.length }
 }
 
 export function dayLabel(due: string, today: string): string {

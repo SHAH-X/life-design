@@ -11,6 +11,7 @@ import { InsightsScreen } from './features/insights/InsightsScreen'
 import { MoneyScreen } from './features/money/MoneyScreen'
 import { MoreScreen } from './features/more/MoreScreen'
 import { TodayScreen } from './features/today/TodayScreen'
+import { TodoPage } from './features/today/TodoPage'
 import { AreasProvider } from './features/areas/AreasProvider'
 import { useWelcome, Welcome } from './features/welcome/Welcome'
 import type { Route } from './lib/route'
@@ -20,7 +21,7 @@ import { Loading } from './ui/Loading'
 function Screen({ route }: { route: Route }) {
   switch (route.tab) {
     case 'today':
-      return <TodayScreen />
+      return route.sub === 'todos' ? <TodoPage /> : <TodayScreen />
     case 'entries':
       return <EntriesScreen />
     case 'ask':

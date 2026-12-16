@@ -2,6 +2,7 @@
 // worked out on the phone (no AI): something you said you'd do, waited on or hadn't decided and haven't written about
 // since; a next step not touched for weeks; a life area gone quiet. A pure function of the day and what's there, so
 // it holds still all day. Nothing is asked again within 30 days, and nothing you've closed is asked at all.
+import { SHOPPING } from '../domain/todoLists'
 import { MIN_COUNT } from '../analysis/stats'
 import type { Entry, ReplyTo, Step } from '../db/types'
 import { type AreaId, areaName } from '../domain/areas'
@@ -122,7 +123,7 @@ export function pickAsk(input: ProvokeInput): Ask | null {
     loop: () => input.loops.map(loopAsk).find(fresh),
     step: () =>
       input.steps
-        .filter((s) => s.status === 'active' && isStale(s, input.now))
+        .filter((s) => s.status === 'active' && s.list !== SHOPPING && isStale(s, input.now))
         .sort((a, b) => a.updatedAt - b.updatedAt)
         .map((s) => stepAsk(s, input.now))
         .find(fresh),

@@ -2007,6 +2007,15 @@ input[type='search'] {
 
 .quick-add select {
   width: auto;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.quick-picks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
 }
 
 .footer-row > button.send {
@@ -3423,13 +3432,77 @@ button.line-button:active {
   background: var(--viz-hover);
 }
 
-/* Today's to-do list (v0.67): the way to add, then up to three rows of a tick circle and the words. */
+/* Today's to-do list (v0.67; lists and cards v0.69): the lists, a card for each to-do, and a dashed row to add one. */
 .todos {
   margin-bottom: 16px;
 }
 
-.todos .entry-list {
-  margin: 6px 0 0;
+.list-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 6px 0 10px;
+}
+
+.list-tab {
+  display: inline-flex;
+  min-width: 44px;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  padding: 0 14px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--muted);
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.list-tab[aria-pressed='true'] {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.todo-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.todo-card {
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  box-shadow: var(--list-shadow);
+}
+
+.todo-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.todo-links button.link {
+  min-height: 44px;
+}
+
+/* Under the box that adds: what you've bought before. */
+.often-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  overflow-wrap: anywhere;
+}
+
+.often-chip:disabled {
+  color: var(--muted);
 }
 
 /* One row on Today: ready-made questions by theme. */
@@ -3453,8 +3526,15 @@ button.questions-open {
   min-height: 52px;
 }
 
-button.link.todo-add {
-  min-height: 44px;
+button.todo-add {
+  width: 100%;
+  min-height: 52px;
+  padding: 0 20px;
+  border: 1.5px dashed var(--control-border);
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--accent);
+  text-align: left;
 }
 
 .todo-row {

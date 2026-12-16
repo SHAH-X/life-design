@@ -465,6 +465,7 @@ export function isStep(x: unknown): x is Step {
     isStrList(x.entryIds) &&
     isStr(x.activity) &&
     isOptional(x.due, isDateKey) &&
+    isOptional(x.list, isNonEmptyStr) &&
     (x.finishedAt === null || isNum(x.finishedAt)) &&
     hasTimes(x)
   )

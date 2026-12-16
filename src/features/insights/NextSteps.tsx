@@ -2,6 +2,11 @@ import { useId, useState } from 'react'
 import { useUndo } from '../../app/undo'
 import { addStep, deleteStep, mergeSteps, restoreStep, setStepStatus, updateStep } from '../../db/repo'
 import type { Entry, Step, StepKind } from '../../db/types'
+import { SHOPPING, type TodoList } from '../../domain/todoLists'
+import { AddSheet } from '../today/AddSheet'
+import { EditList, ListTabs } from '../today/ListTabs'
+import { useChosenList, useTodoLists } from '../today/useTodoLists'
+import { Loading } from '../../ui/Loading'
 import { dayLabel, findLookAlike, isStale, lookAlikePairs, stepLine } from '../../domain/steps'
 import { shortDate } from '../../lib/dates'
 import { hashFor } from '../../lib/route'
@@ -25,7 +30,8 @@ const byRecent = (a: Step, b: Step) => b.updatedAt - a.updatedAt
 /** On Insights' first page: what you're working on, up to three, and the way to the whole list. */
 export function NextStepsCard({ steps }: { steps: readonly Step[] }) {
   const headingId = useId()
-  const working = steps.filter((s) => s.status === 'active').sort(byRecent)
+  // What to buy stays on its own list: it would fill this card (v0.69).
+  const working = steps.filter((s) => s.status === 'active' && s.list !== SHOPPING).sort(byRecent)
   return (
     <section className="card week-card" aria-labelledby={headingId}>
       <h3 id={headingId}>To do</h3>
@@ -48,14 +54,14 @@ export function NextStepsCard({ steps }: { steps: readonly Step[] }) {
 }
 
 /** One step in a list: its words (cue first), how often, and where it came from. */
-function StepRow({ step, entries, onOpen }: { step: Step; entries: ReadonlyMap<string, Entry>; onOpen: () => void }) {
+function StepRow({ step, list, entries, onOpen }: { step: Step; list: string | undefined; entries: ReadonlyMap<string, Entry>; onOpen: () => void }) {
   const entryTitle = useEntryTitle()
   const today = useToday()
   const from = step.entryIds.map((id) => entries.get(id)).find((e): e is Entry => e !== undefined)
   const finished = step.status !== 'active' && step.finishedAt !== null
   const meta = finished
     ? `${step.status === 'done' ? 'Done' : 'Stopped'} ${shortDate(step.finishedAt ?? 0)}`
-    : `${step.due ? `${dayLabel(step.due, today)} · ` : ''}${KIND_LABELS[step.kind]}${from ? ` · from ${entryTitle(from)}` : step.entryIds.length === 0 ? ' · added by you' : ''}`
+    : `${list ? `${list} · ` : ''}${step.due ? `${dayLabel(step.due, today)} · ` : ''}${KIND_LABELS[step.kind]}${from ? ` · from ${entryTitle(from)}` : step.entryIds.length === 0 ? ' · added by you' : ''}`
   return (
     <button type="button" className="entry-row step-row" onClick={onOpen}>
       <span className="entry-text">
@@ -67,13 +73,18 @@ function StepRow({ step, entries, onOpen }: { step: Step; entries: ReadonlyMap<s
 }
 
 /**
- * Insights → To do: working on, not touched lately, and finished (collapsed). Add one by hand, open one to
- * change it, swipe to delete (with Undo), and merge two that say the same.
+ * The whole list, from Today or from Insights (`back` says which, v0.69): working on, not touched lately, and finished
+ * (collapsed), all lists or one. Add one by hand, open one to change it, swipe to delete (with Undo), and merge two that
+ * say the same.
  */
-export function NextStepsPage({ steps, entries }: { steps: readonly Step[]; entries: ReadonlyMap<string, Entry> }) {
+export function NextStepsPage({ steps: every, entries, back }: { steps: readonly Step[]; entries: ReadonlyMap<string, Entry>; back: { href: string; label: string } }) {
+  const lists = useTodoLists()
+  const [chosen, choose] = useChosenList(lists ?? [])
   const [editing, setEditing] = useState<Step | 'new' | null>(null)
   const offerUndo = useUndo()
   const now = Date.now()
+  if (!lists) return <Loading />
+  const steps = chosen ? every.filter((s) => s.list === chosen.id) : every
   const working = steps.filter((s) => s.status === 'active').sort(byRecent)
   const fresh = working.filter((s) => !isStale(s, now))
   const stale = working.filter((s) => isStale(s, now))
@@ -87,15 +98,16 @@ export function NextStepsPage({ steps, entries }: { steps: readonly Step[]; entr
   const row = (step: Step) => (
     <li key={step.id}>
       <SwipeRow deleteLabel={`Delete ${step.text}`} onDelete={() => void remove(step)}>
-        <StepRow step={step} entries={entries} onOpen={() => setEditing(step)} />
+        <StepRow step={step} list={chosen ? undefined : lists.find((l) => l.id === step.list)?.name} entries={entries} onOpen={() => setEditing(step)} />
       </SwipeRow>
     </li>
   )
 
   return (
     <>
-      <BackLink href={hashFor('insights')}>Insights</BackLink>
+      <BackLink href={back.href}>{back.label}</BackLink>
       <h1>To do</h1>
+      <ListTabs lists={lists} chosen={chosen} onChoose={choose} />
       <button type="button" className="primary wide" onClick={() => setEditing('new')}>
         + Add a to-do
       </button>
@@ -126,7 +138,7 @@ export function NextStepsPage({ steps, entries }: { steps: readonly Step[]; entr
       {fresh.length ? (
         <ul className="entry-list">{fresh.map(row)}</ul>
       ) : (
-        <p className="muted">Nothing yet. After an entry, “Anything you'd like to do with this?” keeps one here.</p>
+        <p className="muted">{chosen ? `Nothing on ${chosen.name} yet.` : "Nothing yet. After an entry, “Anything you'd like to do with this?” keeps one here."}</p>
       )}
 
       {stale.length ? (
@@ -157,7 +169,18 @@ export function NextStepsPage({ steps, entries }: { steps: readonly Step[]; entr
         </details>
       ) : null}
 
-      {editing ? <StepSheet step={editing === 'new' ? null : editing} steps={steps} entries={entries} onClose={() => setEditing(null)} /> : null}
+      {chosen ? (
+        <p>
+          <EditList lists={lists} list={chosen} onChoose={choose} />
+        </p>
+      ) : null}
+
+      {/* Shopping gets the quick box, with what you buy often; the rest get the whole form. */}
+      {editing === 'new' && chosen?.id === SHOPPING ? (
+        <AddSheet lists={lists} initialList={chosen.id} steps={every} onClose={() => setEditing(null)} />
+      ) : editing ? (
+        <StepSheet step={editing === 'new' ? null : editing} steps={every} lists={lists} defaultList={chosen?.id} entries={entries} onClose={() => setEditing(null)} />
+      ) : null}
     </>
   )
 }
@@ -166,12 +189,13 @@ export function NextStepsPage({ steps, entries }: { steps: readonly Step[]; entr
  * Add a step by hand, or change one: its words, then a short row each for day, when and how often (v0.68). Finish,
  * take it up again, merge or delete it. From Today there is no "I did it": the circle on the list does that.
  */
-export function StepSheet(props: { step: Step | null; steps: readonly Step[]; entries: ReadonlyMap<string, Entry>; fromToday?: boolean; onClose: () => void }) {
-  const { step, steps, entries, fromToday = false, onClose } = props
+export function StepSheet(props: { step: Step | null; steps: readonly Step[]; lists: readonly TodoList[]; defaultList?: string; entries: ReadonlyMap<string, Entry>; fromToday?: boolean; onClose: () => void }) {
+  const { step, steps, lists, defaultList, entries, fromToday = false, onClose } = props
   const textId = useId()
   const whenId = useId()
   const kindId = useId()
   const mergeId = useId()
+  const listId = useId()
   const offerUndo = useUndo()
   const [text, setText] = useState(step?.text ?? '')
   const [when, setWhen] = useState(step?.when ?? '')
@@ -179,6 +203,7 @@ export function StepSheet(props: { step: Step | null; steps: readonly Step[]; en
   const [same, setSame] = useState<Step | null>(null)
   const [due, setDue] = useState(step?.due ?? '')
   const day = useDayField(due, setDue)
+  const [list, setList] = useState(step ? (step.list ?? '') : (defaultList ?? ''))
   const others = steps.filter((s) => s.status === 'active' && s.id !== step?.id)
 
   const keepNew = async () => {
@@ -187,12 +212,12 @@ export function StepSheet(props: { step: Step | null; steps: readonly Step[]; en
       setSame(found)
       return
     }
-    await addStep({ text, when, kind, due })
+    await addStep({ text, when, kind, due, list })
     onClose()
   }
   const save = async () => {
-    if (step && (text.trim() !== step.text || when.trim() !== step.when || kind !== step.kind || due !== (step.due ?? '')))
-      await updateStep(step.id, { text: text.trim(), when: when.trim(), kind, due: due || undefined })
+    if (step && (text.trim() !== step.text || when.trim() !== step.when || kind !== step.kind || due !== (step.due ?? '') || list !== (step.list ?? '')))
+      await updateStep(step.id, { text: text.trim(), when: when.trim(), kind, due: due || undefined, list: list || undefined })
     onClose()
   }
 
@@ -225,6 +250,17 @@ export function StepSheet(props: { step: Step | null; steps: readonly Step[]; en
       <input id={textId} data-autofocus={step ? undefined : true} value={text} maxLength={200} autoCapitalize="sentences" placeholder="What will you do?" onChange={(e) => setText(e.target.value)} />
 
       <div className="field-rows">
+        <div className="field-row">
+          <label htmlFor={listId}>List</label>
+          <select id={listId} value={list} onChange={(e) => setList(e.target.value)}>
+            <option value="">No list</option>
+            {lists.map((l) => (
+              <option key={l.id} value={l.id}>
+                {l.name}
+              </option>
+            ))}
+          </select>
+        </div>
         <div className="field-row">
           <label htmlFor={day.id}>Day</label>
           {day.select}
@@ -290,7 +326,7 @@ export function StepSheet(props: { step: Step | null; steps: readonly Step[]; en
               type="button"
               className="link"
               onClick={() => {
-                void addStep({ text, when, kind, due }).then(onClose)
+                void addStep({ text, when, kind, due, list }).then(onClose)
               }}
             >
               Different

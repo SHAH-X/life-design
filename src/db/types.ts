@@ -76,6 +76,8 @@ export interface Step {
   finishedAt: number | null
   /** The day it's for, as YYYY-MM-DD (v0.67); left out when it has none. */
   due?: string
+  /** The id of the list it is on (v0.69, `domain/todoLists.ts`); left out for none. */
+  list?: string
 }
 
 /** One journal entry: an activity (Good Time Journal) or free writing. */

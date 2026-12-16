@@ -1,4 +1,5 @@
 import type { OwnWord } from '../domain/feelings'
+import { listsOf, SHOPPING, TODO_LISTS_SETTING, type TodoList } from '../domain/todoLists'
 import { splitToDos } from '../domain/steps'
 import type { Energy, Engagement } from '../domain/scales'
 import { type DayPart, partOfDay, toDateKey } from '../lib/dates'
@@ -157,7 +158,7 @@ export async function deleteEntry(id: string, database: LifeDesignDB = defaultDb
 
 /** A new next step: from an entry (its activity comes with it, so it comes back when you write about that again), or by hand. */
 export async function addStep(
-  input: { text: string; when?: string; kind: StepKind; due?: string; entry?: Pick<Entry, 'id' | 'activity'> },
+  input: { text: string; when?: string; kind: StepKind; due?: string; list?: string; entry?: Pick<Entry, 'id' | 'activity'> },
   database: LifeDesignDB = defaultDb,
 ): Promise<Step> {
   const now = Date.now()
@@ -173,13 +174,14 @@ export async function addStep(
     updatedAt: now,
     finishedAt: null,
     ...(input.due ? { due: input.due } : {}),
+    ...(input.list ? { list: input.list } : {}),
   }
   await guardWrite(() => database.steps.put(step))
   return step
 }
 
 /** To-dos typed or dictated on Today (v0.67): one for each line, all for the same day or for none. */
-export async function addToDos(text: string, due: string | undefined, database: LifeDesignDB = defaultDb): Promise<void> {
+export async function addToDos(text: string, due: string | undefined, database: LifeDesignDB = defaultDb, list?: string): Promise<void> {
   const now = Date.now()
   const steps: Step[] = splitToDos(text).map((line, i) => ({
     id: crypto.randomUUID(),
@@ -194,6 +196,7 @@ export async function addToDos(text: string, due: string | undefined, database: 
     updatedAt: now,
     finishedAt: null,
     ...(due ? { due } : {}),
+    ...(list ? { list } : {}),
   }))
   await guardWrite(() => database.steps.bulkPut(steps))
 }
@@ -208,8 +211,8 @@ export async function linkStep(stepId: string, entryId: string, database: LifeDe
   )
 }
 
-export async function updateStep(id: string, patch: Partial<Pick<Step, 'text' | 'when' | 'kind' | 'due'>>, database: LifeDesignDB = defaultDb): Promise<void> {
-  // `due: undefined` takes the day away: Dexie removes a property set to undefined.
+export async function updateStep(id: string, patch: Partial<Pick<Step, 'text' | 'when' | 'kind' | 'due' | 'list'>>, database: LifeDesignDB = defaultDb): Promise<void> {
+  // `due: undefined` (or `list`) takes the day away: Dexie removes a property set to undefined.
   await guardWrite(() => database.steps.update(id, { ...patch, updatedAt: Date.now() }))
 }
 
@@ -234,10 +237,48 @@ export async function mergeSteps(keepId: string, goneId: string, database: LifeD
       const [keep, gone] = await database.steps.bulkGet([keepId, goneId])
       if (!keep || !gone || keepId === goneId) return
       const due = keep.due ?? gone.due
-      await database.steps.put({ ...keep, ...(due ? { due } : {}), entryIds: [...new Set([...keep.entryIds, ...gone.entryIds])], activity: keep.activity || gone.activity, updatedAt: Date.now() })
+      const list = keep.list ?? gone.list
+      await database.steps.put({ ...keep, ...(due ? { due } : {}), ...(list ? { list } : {}), entryIds: [...new Set([...keep.entryIds, ...gone.entryIds])], activity: keep.activity || gone.activity, updatedAt: Date.now() })
       await database.steps.delete(goneId)
     }),
   )
+}
+
+const readLists = async (database: LifeDesignDB) => listsOf((await database.settings.get(TODO_LISTS_SETTING))?.value)
+
+/** A new list of to-dos (v0.69). The name is checked first (`listNameProblem`). */
+export async function addList(name: string, database: LifeDesignDB = defaultDb): Promise<TodoList> {
+  const list = { id: crypto.randomUUID(), name: name.trim() }
+  await changeSetting(TODO_LISTS_SETTING, (row) => [...listsOf(row?.value), list], database)
+  return list
+}
+
+export async function renameList(id: string, name: string, database: LifeDesignDB = defaultDb): Promise<void> {
+  await changeSetting(TODO_LISTS_SETTING, (row) => listsOf(row?.value).map((l) => (l.id === id ? { id, name: name.trim() } : l)), database)
+}
+
+/** Deletes a list, never its to-dos: they stay, on no list. Returns what puts both back (Undo). */
+export async function removeList(id: string, database: LifeDesignDB = defaultDb): Promise<() => Promise<void>> {
+  const inBoth = <T>(work: () => Promise<T>) => guardWrite(() => database.transaction('rw', database.settings, database.steps, work))
+  const gone = await inBoth(async () => {
+    const lists = await readLists(database)
+    const at = lists.findIndex((l) => l.id === id)
+    const list = lists[at]
+    if (!list || id === SHOPPING) return null
+    const steps = await database.steps.filter((s) => s.list === id).primaryKeys()
+    await database.settings.put({ key: TODO_LISTS_SETTING, value: lists.filter((l) => l.id !== id), updatedAt: Date.now() })
+    for (const step of steps) await database.steps.update(step, { list: undefined })
+    return { list, at, steps }
+  })
+  return async () => {
+    if (!gone) return
+    await inBoth(async () => {
+      const lists = (await readLists(database)).filter((l) => l.id !== id)
+      lists.splice(gone.at, 0, gone.list)
+      await database.settings.put({ key: TODO_LISTS_SETTING, value: lists, updatedAt: Date.now() })
+      for (const step of gone.steps) await database.steps.update(step, { list: id })
+    })
+  }
 }
 
 /** Keeps a review of a period by AI, to read again later. */

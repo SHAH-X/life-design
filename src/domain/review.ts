@@ -2,6 +2,7 @@
 // file) to any AI chat yourself, or send it with "Review with AI". The same instructions open both, so a chat
 // and the app answer the same request. Only finished entries; never the AI key or any setting but your purpose;
 // never the internal numbers (energy says "it used up my energy", never −2).
+import { SHOPPING } from './todoLists'
 import { weekStart } from '../analysis/week'
 import type { Answer, Day, Entry, Purpose, Step, Week } from '../db/types'
 import { addDays, dayMonthLong, fromDateKey, loggedAt, longDate, PART_ORDER, toDateKey } from '../lib/dates'
@@ -120,6 +121,8 @@ export function buildReviewPackage(data: ReviewData, period: Period, focus: stri
   const answers = data.answers.filter((a) => a.text.trim() && within(a.date, period) && onTheirDays(a.date))
   const steps = data.steps.filter(
     (s) =>
+      // What to buy isn't part of your journal (v0.69).
+      s.list !== SHOPPING &&
       (s.status === 'active' || (s.finishedAt !== null && within(toDateKey(new Date(s.finishedAt)), period))) &&
       (!only || s.entryIds.some((id) => entryIds.has(id))),
   )

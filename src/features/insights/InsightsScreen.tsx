@@ -88,7 +88,7 @@ export function InsightsScreen({ sub }: { sub: string | null }) {
       ) : sub === 'learning' ? (
         <LearningPage data={data} onOpen={open} />
       ) : sub === 'steps' ? (
-        <NextStepsPage steps={data.steps} entries={data.byId} />
+        <NextStepsPage steps={data.steps} entries={data.byId} back={{ href: hashFor('insights'), label: 'Insights' }} />
       ) : sub === 'review' ? (
         <ReviewPeriod />
       ) : sub === 'map' ? (

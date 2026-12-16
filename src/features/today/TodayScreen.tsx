@@ -20,6 +20,7 @@ import { Provoker } from './Provoker'
 import { useProvoker } from './useProvoker'
 import { useToday } from './useToday'
 import { ToDos } from './ToDos'
+import { useTodoLists } from './useTodoLists'
 import { Icon } from '../../ui/Icon'
 
 const byTimeOfDay = (a: Entry, b: Entry) => PART_ORDER[a.part] - PART_ORDER[b.part] || a.createdAt - b.createdAt
@@ -47,6 +48,7 @@ export function TodayScreen() {
   const suggestions = useLiveQuery(() => loadSuggestions(), [], NO_SUGGESTIONS)
   const provoker = useProvoker(today)
   const steps = useLiveQuery(() => db.steps.toArray(), [])
+  const lists = useTodoLists()
   const isToday = date === today
 
   // Render only once everything has loaded, so nothing jumps under your finger.
@@ -60,7 +62,8 @@ export function TodayScreen() {
     own === undefined ||
     lastEntryDate === undefined ||
     provoker === undefined ||
-    steps === undefined
+    steps === undefined ||
+    lists === undefined
   ) {
     return <Loading />
   }
@@ -107,7 +110,7 @@ export function TodayScreen() {
           </span>
           <span className="capture-mark" aria-hidden="true"><Icon name="pen" size={20} /></span>
         </button>
-        {isToday ? <ToDos steps={steps} today={today} /> : null}
+        {isToday ? <ToDos steps={steps} lists={lists} today={today} /> : null}
         {sorted.length === 0 ? null : (
           <ul className="entry-list">
             {sorted.map((entry) => (

@@ -5,6 +5,9 @@ import { expectCleanLayout } from './layout'
 
 // The to-do list on Today (v0.67). Fictional example data.
 
+// Without the service worker: its first-visit banner covers the foot of the page until it's tapped away.
+test.use({ serviceWorkers: 'block' })
+
 test.beforeEach(async ({ page }) => {
   await page.clock.setFixedTime(new Date(2026, 9, 14, 10))
   await page.goto('./#/today')
@@ -25,7 +28,7 @@ async function add(page: Page, lines: string, day?: 'Today' | 'Tomorrow') {
   await expect(sheet).toHaveCount(0)
 }
 
-test('a to-do a line; three show, a later day waits under All, and a tick can be undone', async ({ page }) => {
+test('a to-do a line; three show, a later day waits in the whole list, and a tick can be undone', async ({ page }) => {
   await add(page, 'Pay the water bill\n\nCall the dentist\nBuy stamps')
   const rows = list(page).locator('.todo-words:not(.done)')
   await expect(rows).toHaveText(['Pay the water bill', 'Call the dentist', 'Buy stamps'])
@@ -33,7 +36,7 @@ test('a to-do a line; three show, a later day waits under All, and a tick can be
   await add(page, 'Post the parcel', 'Today')
   await add(page, 'Water the plants', 'Tomorrow')
   await expect(rows).toHaveText(['Post the parcelToday', 'Pay the water bill', 'Call the dentist'])
-  await expect(list(page).getByRole('link', { name: 'All (5)' })).toBeVisible()
+  await expect(list(page).getByRole('link', { name: 'See all (5)' })).toBeVisible()
   await expectCleanLayout(page, 'today with to-dos')
 
   await list(page).getByRole('button', { name: 'Tick off Post the parcel' }).click()
@@ -46,7 +49,7 @@ test('a to-do a line; three show, a later day waits under All, and a tick can be
   await expect(rows).toHaveCount(3)
   await expect(captureBox(page)).toBeVisible()
 
-  await list(page).getByRole('link', { name: 'All (5)' }).click()
+  await list(page).getByRole('link', { name: 'See all (5)' }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'To do' })).toBeVisible()
   await expect(page.getByRole('button', { name: /^Water the plants/ })).toContainText('Tomorrow · Once')
 })
@@ -98,7 +101,7 @@ test('a ticked one stays crossed out until the day ends, and its circle brings i
   await expect(crossed).toHaveText('Buy stamps')
   await expect(crossed.locator('span').first()).toHaveCSS('text-decoration-line', 'line-through')
   // With nothing left to do, the way to the whole list is still there.
-  await expect(list(page).getByRole('link', { name: 'All to-dos' })).toBeVisible()
+  await expect(list(page).getByRole('link', { name: 'See all', exact: true })).toBeVisible()
 
   await page.reload()
   await expect(crossed).toHaveCount(1)
@@ -141,6 +144,15 @@ test('the add box stays open: send by Return or the arrow, one after another, ea
 
   await sheet.getByRole('button', { name: 'Close' }).click()
   await expect(list(page).locator('.todo-words')).toHaveCount(3)
+})
+
+test('the whole list opened from Today goes back to Today', async ({ page }) => {
+  await add(page, 'Renew the bus pass')
+  await list(page).getByRole('link', { name: /^See all/ }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'To do' })).toBeVisible()
+  await page.getByRole('link', { name: 'Back to Today' }).click()
+  await expect(page).toHaveURL(/#\/today$/)
+  await expect(list(page)).toContainText('Renew the bus pass')
 })
 
 test('another day has no to-do list: it is what to do now', async ({ page }) => {
